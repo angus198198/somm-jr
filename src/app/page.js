@@ -1,4 +1,5 @@
 'use client';
+import AuthSwitchModal from '@/components/AuthSwitchModal';
 
 import { useEffect, useState, useCallback } from 'react';
 import { prepareInvoiceUpload } from '@/lib/compress-upload';
@@ -1049,52 +1050,22 @@ export default function SommJrPage() {
         </div>
       </nav>
 
-      {showSwitchModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center p-4">
-          <form onSubmit={handleRegisterOrLoad} className="w-full max-w-md rounded-2xl bg-[#0D1830] border border-[#D4AF37]/50 p-4 space-y-2.5">
-            <h2 className="text-base font-bold text-[#F0D283]">{t.modalTitle}</h2>
-            <p className="text-xs text-slate-300">{t.modalDesc}</p>
-            <input
-              type="text"
-              value={nameInput}
-              onChange={(e) => setNameInput(e.target.value)}
-              placeholder={t.namePlaceholder}
-              className="w-full rounded-xl bg-[#070D1E] border border-[#253C73] px-3 py-2 text-sm text-slate-100"
-            />
-            <input
-              type="tel"
-              value={phoneInput}
-              onChange={(e) => setPhoneInput(e.target.value)}
-              placeholder={t.phonePlaceholder}
-              className="w-full rounded-xl bg-[#070D1E] border border-[#253C73] px-3 py-2 text-sm text-slate-100"
-            />
-            <input
-              type="text"
-              value={restaurantInput}
-              onChange={(e) => setRestaurantInput(e.target.value)}
-              placeholder={t.newRestaurantPlaceholder}
-              className="w-full rounded-xl bg-[#070D1E] border border-[#253C73] px-3 py-2 text-sm text-slate-100"
-            />
-            <button type="submit" className="w-full py-2 rounded-xl text-xs font-bold bg-[#D4AF37] text-[#070D1E]">
-              {t.registerBtn}
-            </button>
-            <button
-              type="button"
-              onClick={handleCreateWorkspace}
-              className="w-full py-2 rounded-xl text-xs font-semibold bg-[#132346] border border-[#D4AF37]/50 text-[#F0D283]"
-            >
-              {t.createBtn}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowSwitchModal(false)}
-              className="w-full py-2 rounded-xl text-xs text-slate-400 border border-[#1E3361]"
-            >
-              {t.closeBtn}
-            </button>
-          </form>
-        </div>
-      )}
+      <AuthSwitchModal
+        open={showSwitchModal}
+        onClose={() => setShowSwitchModal(false)}
+        currentWorkspace={workspace}
+        onWorkspaceSelected={async (ws, u) => {
+          if (ws) {
+            setWorkspace(ws);
+            if (typeof refreshWorkspaceData === 'function') {
+              await refreshWorkspaceData(ws.id);
+            }
+          }
+          if (u?.full_name) {
+            setStatusMessage(`已切換至：${ws?.restaurant_name || ''}（${u.full_name}）`);
+          }
+        }}
+      />
     </div>
   );
 }
