@@ -138,6 +138,7 @@ export default function SommJrPage() {
   const [restaurantInput, setRestaurantInput] = useState('');
 
   const [invoiceNumber, setInvoiceNumber] = useState('');
+  const [supplierName, setSupplierName] = useState('');
   const [invoiceWineId, setInvoiceWineId] = useState('');
   const [invoiceBottles, setInvoiceBottles] = useState('6');
   const [invoiceCost, setInvoiceCost] = useState('');
@@ -335,6 +336,7 @@ export default function SommJrPage() {
 
       if (ocrData.invoice_number) {
         setInvoiceNumber(String(ocrData.invoice_number));
+        if (ocrData.supplier_name) setSupplierName(String(ocrData.supplier_name));
       }
 
       const rawItems = Array.isArray(ocrData.items) ? ocrData.items : [];
@@ -558,6 +560,7 @@ export default function SommJrPage() {
         body: JSON.stringify({
           workspaceId: workspace.id,
           invoiceNumber: invoiceNumber || null,
+          supplierName: supplierName.trim() || null,
           receiptUrl,
           receiptKey,
           items: invoiceItemsPayload,
@@ -570,6 +573,7 @@ export default function SommJrPage() {
       }
 
       setInvoiceNumber('');
+        setSupplierName('');
       setInvoiceCost('');
       setInvoiceUploadMeta(null);
       setOcrItems([]);
@@ -1028,11 +1032,12 @@ export default function SommJrPage() {
                 disabled={report.items.length === 0}
                 onClick={() => {
                   const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
-                  const headers = ['酒款名稱', '賣出支數', '入貨價 (HK$)', '售價 (HK$)', '總毛利 (HK$)', '毛利率 (%)', '狀態'];
+                  const headers = ['酒款名稱', '供應商', '賣出支數', '入貨價 (HK$)', '售價 (HK$)', '總毛利 (HK$)', '毛利率 (%)', '狀態'];
                   const rows = report.items.map((r) => {
                     const hasPrice = Number(r.menu_price || 0) > 0;
                     return [
                       escapeCsv(r.wine_name),
+                      escapeCsv(r.supplier_name || '未指定供應商'),
                       escapeCsv(r.sold_bottles ?? 0),
                       escapeCsv(Number(r.cost_price || 0).toFixed(2)),
                       escapeCsv(hasPrice ? Number(r.menu_price).toFixed(2) : ''),
@@ -1043,6 +1048,7 @@ export default function SommJrPage() {
                   });
                   const summaryRow = [
                     escapeCsv('合計 Total（只計已設售價）'),
+                    escapeCsv(''),
                     escapeCsv(report.summary.totalSoldBottles || 0),
                     escapeCsv(''),
                     escapeCsv(''),

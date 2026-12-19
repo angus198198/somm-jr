@@ -47,6 +47,7 @@ export async function POST(request) {
     const {
       workspaceId,
       supplierId = null,
+      supplierName = null,
       invoiceNumber = null,
       invoiceDate,
       dueDate = null,
@@ -65,6 +66,22 @@ export async function POST(request) {
     await client.query('BEGIN');
     await client.query('SET search_path TO somm_jr, public');
 
+    // 若有填寫 supplierName（例如 OCR 抽出後經用家確認/更改），自動對應或新增至 suppliers
+    let resolvedSupplierId = supplierId || null;
+    const cleanSupplierName = String(supplierName || '').trim();
+    if (!resolvedSupplierId && cleanSupplierName) {
+      const supRes = await client.query(
+        `INSERT INTO somm_jr.suppliers
+           (workspace_id, supplier_name, default_moq, default_credit_terms)
+         VALUES ($1, $2, 6, '30 Days')
+         ON CONFLICT (workspace_id, supplier_name) DO UPDATE SET
+           updated_at = NOW()
+         RETURNING id`,
+        [workspaceId, cleanSupplierName]
+      );
+      resolvedSupplierId = supRes.rows[0].id;
+    }
+
     const invRes = await client.query(
       `INSERT INTO somm_jr.purchase_invoices
          (workspace_id, supplier_id, invoice_number, invoice_date, due_date,
@@ -73,7 +90,7 @@ export async function POST(request) {
        RETURNING *`,
       [
         workspaceId,
-        supplierId,
+        resolvedSupplierId,
         invoiceNumber,
         invoiceDate || null,
         dueDate,
@@ -117,14 +134,20 @@ export async function POST(request) {
       await client.query(
         `UPDATE somm_jr.wines
          SET current_stock = current_stock + $1,
-             cost_price = CASE WHEN $2 > 0 THEN $2 ELSE cost_price END
-         WHERE id = $3 AND workspace_id = $4`,
-        [bottleQty, unitCost, wineId, workspaceId]
+             cost_price = CASE WHEN $2 > 0 THEN $2 ELSE cost_price END,
+             supplier_id = COALESCE($3, supplier_id)
+         WHERE id = $4 AND workspace_id = $5`,
+        [bottleQty, unitCost, resolvedSupplierId, wineId, workspaceId]
       );
     }
 
     await client.query('COMMIT');
-    return NextResponse.json({ success: true, invoice }, { status: 201 });
+    return NextResponse.json({
+      success: true,
+      invoice,
+      supplierId: resolvedSupplierId,
+      supplierName: cleanSupplierName || null,
+    }, { status: 201 });
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('POST /api/somm-jr/invoices error:', err);
