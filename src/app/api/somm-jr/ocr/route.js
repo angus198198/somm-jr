@@ -72,6 +72,7 @@ export async function POST(request) {
       body: JSON.stringify({
         model: MODEL,
         temperature: 0.1,
+        max_tokens: 2048,
         response_format: { type: 'json_object' },
         messages: [
           {
