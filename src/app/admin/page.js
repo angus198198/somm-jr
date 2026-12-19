@@ -7,7 +7,7 @@ export default function SommJrAdminPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [data, setData] = useState(null);
-  const [tab, setTab] = useState('workspaces');
+  const [tab, setTab] = useState('');
 
   async function handleLogin(e) {
     e.preventDefault();
@@ -23,6 +23,7 @@ export default function SommJrAdminPage() {
         setData(null);
       } else {
         setData(json);
+        setTab(json.tableNames?.[0] || '');
       }
     } catch (err) {
       setError(err.message || '連線失敗');
@@ -37,7 +38,7 @@ export default function SommJrAdminPage() {
         <div className="flex items-center justify-between border-b border-[#253C73] pb-3">
           <div>
             <h1 className="text-lg font-bold text-[#F0D283]">Somm Jr. HQ Console</h1>
-            <p className="text-xs text-slate-400">Neon somm_jr 內部總覽（含已離開工作區）</p>
+            <p className="text-xs text-slate-400">Neon somm_jr 內部總覽（自動偵測所有資料表）</p>
           </div>
           {data && (
             <button
@@ -45,6 +46,7 @@ export default function SommJrAdminPage() {
               onClick={() => {
                 setData(null);
                 setPasscode('');
+                setTab('');
               }}
               className="px-3 py-1.5 rounded-lg text-xs border border-[#253C73] text-slate-300"
             >
@@ -74,47 +76,35 @@ export default function SommJrAdminPage() {
           </form>
         ) : (
           <>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-              {[
-                ['用家', data.summary.usersCount],
-                ['餐廳', data.summary.workspacesCount],
-                ['酒款', data.summary.winesCount],
-                ['發票', data.summary.invoicesCount],
-                ['銷量紀錄', data.summary.salesCount],
-              ].map(([label, val]) => (
-                <div key={label} className="rounded-xl bg-[#0D1830] border border-[#253C73] p-3">
-                  <p className="text-[11px] text-slate-400">{label}</p>
-                  <p className="text-xl font-bold text-[#F0D283]">{val}</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {(data.tableNames || []).map((name) => (
+                <div key={name} className="rounded-xl bg-[#0D1830] border border-[#253C73] p-3">
+                  <p className="text-[11px] text-slate-400 truncate">{name}</p>
+                  <p className="text-xl font-bold text-[#F0D283]">{data.summary?.[name] ?? 0}</p>
                 </div>
               ))}
             </div>
 
             <div className="flex flex-wrap gap-2">
-              {[
-                ['workspaces', '餐廳'],
-                ['users', '用家'],
-                ['wines', '酒單'],
-                ['invoices', '發票 / R2'],
-                ['sales', '銷量'],
-              ].map(([key, label]) => (
+              {(data.tableNames || []).map((name) => (
                 <button
-                  key={key}
+                  key={name}
                   type="button"
-                  onClick={() => setTab(key)}
+                  onClick={() => setTab(name)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
-                    tab === key
+                    tab === name
                       ? 'bg-[#D4AF37] text-[#070D1E] border-[#D4AF37]'
                       : 'bg-[#0D1830] text-slate-300 border-[#253C73]'
                   }`}
                 >
-                  {label}
+                  {name}
                 </button>
               ))}
             </div>
 
             <div className="rounded-2xl bg-[#0D1830] border border-[#253C73] p-3 overflow-x-auto">
               <pre className="text-xs text-slate-200 whitespace-pre-wrap">
-                {JSON.stringify(data[tab] || [], null, 2)}
+                {JSON.stringify(data.tables?.[tab] || [], null, 2)}
               </pre>
             </div>
           </>

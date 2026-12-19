@@ -12,28 +12,37 @@ export async function GET(request) {
 
     const sql = neon(process.env.DATABASE_URL);
 
-    const [users, workspaces, wines, invoices, sales] = await Promise.all([
-      sql`SELECT id, name, phone, created_at FROM somm_jr.users ORDER BY created_at DESC LIMIT 200`,
-      sql`SELECT id, user_id, restaurant_name, is_active, left_at, created_at FROM somm_jr.workspaces ORDER BY created_at DESC LIMIT 300`,
-      sql`SELECT id, workspace_id, wine_name, vintage, cost_price, sell_price, current_stock, par_level, supplier_name FROM somm_jr.wines ORDER BY id DESC LIMIT 500`,
-      sql`SELECT id, workspace_id, invoice_number, receipt_key, receipt_url, total_amount, created_at FROM somm_jr.invoices ORDER BY created_at DESC LIMIT 300`,
-      sql`SELECT id, workspace_id, wine_id, qty_bottles, unit_price, profit_amount, sold_at FROM somm_jr.sales ORDER BY sold_at DESC LIMIT 300`,
-    ]);
+    const tableRows = await sql`
+      SELECT table_name
+      FROM information_schema.tables
+      WHERE table_schema = 'somm_jr'
+        AND table_type = 'BASE TABLE'
+      ORDER BY table_name ASC
+    `;
+
+    const tables = {};
+    const summary = {};
+
+    for (const row of tableRows) {
+      const tableName = String(row.table_name || '').replace(/[^a-zA-Z0-9_]/g, '');
+      if (!tableName) continue;
+      try {
+        const rows = await sql.query(
+          `SELECT * FROM somm_jr."${tableName}" LIMIT 300`
+        );
+        tables[tableName] = rows || [];
+        summary[tableName] = (rows || []).length;
+      } catch (innerErr) {
+        tables[tableName] = [{ error: innerErr.message || 'Read failed' }];
+        summary[tableName] = 0;
+      }
+    }
 
     return NextResponse.json({
       ok: true,
-      summary: {
-        usersCount: users.length,
-        workspacesCount: workspaces.length,
-        winesCount: wines.length,
-        invoicesCount: invoices.length,
-        salesCount: sales.length,
-      },
-      users,
-      workspaces,
-      wines,
-      invoices,
-      sales,
+      tableNames: Object.keys(tables),
+      summary,
+      tables,
     });
   } catch (err) {
     return NextResponse.json({ error: err.message || 'Admin query failed' }, { status: 500 });
