@@ -436,40 +436,107 @@ export default function SommJrPage() {
 
   async function handleConfirmInvoice(e) {
     e.preventDefault();
-    if (!workspace?.id || !invoiceWineId) {
-      setStatusMessage('請先連接餐廳及揀選酒款');
+    if (!workspace?.id) {
+      setStatusMessage('請先連接餐廳');
       return;
     }
-    const bottleQty = Math.max(0, Math.round(Number(invoiceBottles || 0)));
-    let receiptUrl = invoiceUploadMeta?.url || null;
-    let receiptKey = invoiceUploadMeta?.key || null;
 
-    if (invoiceUploadMeta?.file) {
-      const fd = new FormData();
-      fd.append('file', invoiceUploadMeta.file, invoiceUploadMeta.file.name || 'invoice.jpg');
-      fd.append('workspaceId', workspace.id);
-      const upRes = await fetch('/api/somm-jr/upload', {
-        method: 'POST',
-        body: fd,
-      });
-      const upData = await upRes.json();
-      if (!upRes.ok) {
-        setStatusMessage(upData.error || 'Cloudflare R2 上載失敗');
-        return;
-      }
-      receiptUrl = upData.url || null;
-      receiptKey = upData.key || null;
+    const activeOcrItems = ocrItems.filter((x) => x.checked && x.wine_name);
+    const isBatchMode = activeOcrItems.length > 0;
+
+    if (!isBatchMode && !invoiceWineId) {
+      setStatusMessage('請先揀選酒款');
+      return;
     }
 
-    const res = await fetch('/api/somm-jr/invoices', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        workspaceId: workspace.id,
-        invoiceNumber: invoiceNumber || null,
-        receiptUrl,
-        receiptKey,
-        items: [
+    setLoading(true);
+    try {
+      let receiptUrl = invoiceUploadMeta?.url || null;
+      let receiptKey = invoiceUploadMeta?.key || null;
+
+      if (invoiceUploadMeta?.file) {
+        const fd = new FormData();
+        fd.append('file', invoiceUploadMeta.file, invoiceUploadMeta.file.name || 'invoice.jpg');
+        fd.append('workspaceId', workspace.id);
+        const upRes = await fetch('/api/somm-jr/upload', {
+          method: 'POST',
+          body: fd,
+        });
+        const upData = await upRes.json();
+        if (!upRes.ok) {
+          setStatusMessage(upData.error || 'Cloudflare R2 上載失敗');
+          return;
+        }
+        receiptUrl = upData.url || null;
+        receiptKey = upData.key || null;
+      }
+
+      let invoiceItemsPayload = [];
+      let totalBottles = 0;
+
+      if (isBatchMode) {
+        const missingItems = activeOcrItems.filter((x) => !x.matchedWineId);
+        let latestWines = wines;
+
+        if (missingItems.length > 0) {
+          const rows = missingItems.map((it) => ({
+            '酒名': it.wine_name,
+            '年份': it.vintage || 'NV',
+            '入貨價': Number(it.unit_cost || 0),
+            '現有庫存': 0,
+          }));
+          const addRes = await fetch('/api/somm-jr/wines', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ workspaceId: workspace.id, rows }),
+          });
+          if (!addRes.ok) {
+            const addErr = await addRes.json().catch(() => ({}));
+            setStatusMessage(addErr.error || '自動新增酒款失敗');
+            return;
+          }
+          const wsRes = await fetch(`/api/somm-jr/workspace?workspaceId=${encodeURIComponent(workspace.id)}`);
+          const wsData = await wsRes.json().catch(() => ({}));
+          if (Array.isArray(wsData?.wines)) {
+            latestWines = wsData.wines;
+          } else {
+            const wRes = await fetch(`/api/somm-jr/wines?workspaceId=${encodeURIComponent(workspace.id)}`);
+            const wData = await wRes.json().catch(() => ({}));
+            if (Array.isArray(wData?.wines)) latestWines = wData.wines;
+            else if (Array.isArray(wData)) latestWines = wData;
+          }
+        }
+
+        for (const it of activeOcrItems) {
+          let wId = it.matchedWineId;
+          if (!wId) {
+            const tName = it.wine_name.trim().toLowerCase();
+            const matched = latestWines.find((w) => {
+              const wName = String(w.wine_name || '').trim().toLowerCase();
+              return wName && (wName === tName || wName.includes(tName) || tName.includes(wName));
+            });
+            if (matched) wId = String(matched.id);
+          }
+          if (!wId) continue;
+          const bQty = Math.max(0, Math.round(Number(it.bottle_qty || 0)));
+          totalBottles += bQty;
+          invoiceItemsPayload.push({
+            wineId: wId,
+            casesQty: 0,
+            bottlesPerCase: 1,
+            bottleQty: bQty,
+            unitCost: Number(it.unit_cost || 0),
+          });
+        }
+
+        if (invoiceItemsPayload.length === 0) {
+          setStatusMessage('未能配對或新增任何酒款，請手動揀選');
+          return;
+        }
+      } else {
+        const bottleQty = Math.max(0, Math.round(Number(invoiceBottles || 0)));
+        totalBottles = bottleQty;
+        invoiceItemsPayload = [
           {
             wineId: invoiceWineId,
             casesQty: 0,
@@ -477,20 +544,43 @@ export default function SommJrPage() {
             bottleQty,
             unitCost: Number(invoiceCost || 0),
           },
-        ],
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setStatusMessage(data.error || '入貨失敗');
-      return;
+        ];
+      }
+
+      const res = await fetch('/api/somm-jr/invoices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          workspaceId: workspace.id,
+          invoiceNumber: invoiceNumber || null,
+          receiptUrl,
+          receiptKey,
+          items: invoiceItemsPayload,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatusMessage(data.error || '入貨失敗');
+        return;
+      }
+
+      setInvoiceNumber('');
+      setInvoiceCost('');
+      setInvoiceUploadMeta(null);
+      setOcrItems([]);
+      setStatusMessage(
+        isBatchMode
+          ? `發票已批次入貨（${invoiceItemsPayload.length} 款，共 +${totalBottles} 支），庫存已更新`
+          : `發票已入貨 (+${totalBottles} 支)，庫存已更新`
+      );
+      await refreshWorkspaceData(workspace.id);
+    } catch (err) {
+      setStatusMessage(err.message || '入貨處理失敗');
+    } finally {
+      setLoading(false);
     }
-    setInvoiceNumber('');
-    setInvoiceCost('');
-    setInvoiceUploadMeta(null);
-    setStatusMessage(`發票已入貨（+${bottleQty} 支），庫存已更新`);
-    await refreshWorkspaceData(workspace.id);
   }
+
 
   async function handleRecordSale(e) {
     e.preventDefault();
