@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 
 function fmtDate(val) {
   if (!val) return '-';
@@ -13,6 +13,13 @@ function fmtDate(val) {
   });
 }
 
+function fmtMoney(val) {
+  if (val === null || val === undefined || val === '') return '-';
+  const num = Number(val);
+  if (Number.isNaN(num)) return String(val);
+  return `$${num.toLocaleString('en-HK', { maximumFractionDigits: 2 })}`;
+}
+
 function getUserName(u) {
   return u?.full_name || u?.name || u?.display_name || u?.username || '(未填姓名)';
 }
@@ -21,12 +28,37 @@ function getUserPhone(u) {
   return u?.phone || u?.phone_number || u?.mobile || '-';
 }
 
+function getWineName(w) {
+  return w?.wine_name || w?.name || w?.title || '(未命名酒款)';
+}
+
+function getWineVintage(w) {
+  return w?.vintage || 'NV';
+}
+
+function getWineCost(w) {
+  return w?.cost_price ?? w?.unit_cost ?? w?.purchase_price ?? null;
+}
+
+function getWineSell(w) {
+  return w?.sell_price ?? w?.selling_price ?? w?.menu_price ?? w?.bottle_price ?? null;
+}
+
+function getWineStock(w) {
+  return w?.current_stock ?? w?.stock_qty ?? w?.stock_bottles ?? w?.qty ?? '-';
+}
+
+function getWinePar(w) {
+  return w?.par_level ?? w?.min_stock ?? w?.reorder_level ?? w?.safety_stock ?? '-';
+}
+
 export default function SommJrAdminPage() {
   const [passcode, setPasscode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [data, setData] = useState(null);
   const [tab, setTab] = useState('__report__');
+  const [expandedWsId, setExpandedWsId] = useState(null);
 
   async function handleLogin(e) {
     e.preventDefault();
@@ -43,6 +75,7 @@ export default function SommJrAdminPage() {
       } else {
         setData(json);
         setTab('__report__');
+        setExpandedWsId(null);
       }
     } catch (err) {
       setError(err.message || '連線失敗');
@@ -58,6 +91,29 @@ export default function SommJrAdminPage() {
     const wines = Array.isArray(tables.wines) ? tables.wines : [];
     const invoices = Array.isArray(tables.purchase_invoices) ? tables.purchase_invoices : [];
     const movements = Array.isArray(tables.stock_movements) ? tables.stock_movements : [];
+    const suppliers = Array.isArray(tables.suppliers) ? tables.suppliers : [];
+
+    const supplierMap = {};
+    for (const s of suppliers) {
+      if (s?.id !== undefined) {
+        supplierMap[String(s.id)] = s?.name || s?.supplier_name || s?.company_name || '-';
+      }
+    }
+
+    const winesByWs = {};
+    for (const row of wines) {
+      const wsId = row?.workspace_id;
+      if (!wsId) continue;
+      if (!winesByWs[wsId]) winesByWs[wsId] = [];
+      winesByWs[wsId].push({
+        ...row,
+        _supplierLabel:
+          row?.supplier_name ||
+          (row?.supplier_id !== undefined && row?.supplier_id !== null
+            ? supplierMap[String(row.supplier_id)] || '-'
+            : '-'),
+      });
+    }
 
     const countByWs = (arr) => {
       const map = {};
@@ -69,7 +125,6 @@ export default function SommJrAdminPage() {
       return map;
     };
 
-    const wineCount = countByWs(wines);
     const invoiceCount = countByWs(invoices);
     const moveCount = countByWs(movements);
 
@@ -77,13 +132,17 @@ export default function SommJrAdminPage() {
       const list = workspaces
         .filter((w) => String(w.owner_user_id) === String(u.id))
         .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
-        .map((w) => ({
-          ...w,
-          wines: wineCount[w.id] || 0,
-          invoices: invoiceCount[w.id] || 0,
-          movements: moveCount[w.id] || 0,
-          isActive: w.status !== 'soft_deleted' && !w.deleted_at,
-        }));
+        .map((w) => {
+          const wsWines = winesByWs[w.id] || [];
+          return {
+            ...w,
+            wineList: wsWines,
+            wines: wsWines.length,
+            invoices: invoiceCount[w.id] || 0,
+            movements: moveCount[w.id] || 0,
+            isActive: w.status !== 'soft_deleted' && !w.deleted_at,
+          };
+        });
 
       const totalInvoices = list.reduce((s, w) => s + w.invoices, 0);
       const totalWines = list.reduce((s, w) => s + w.wines, 0);
@@ -112,13 +171,17 @@ export default function SommJrAdminPage() {
     };
   }, [data]);
 
+  function toggleWinePanel(wsId) {
+    setExpandedWsId((prev) => (prev === wsId ? null : wsId));
+  }
+
   return (
     <main className="min-h-screen bg-[#070D1E] text-slate-100 p-4 md:p-6">
       <div className="max-w-6xl mx-auto space-y-5">
         <div className="flex items-center justify-between border-b border-[#253C73] pb-3">
           <div>
             <h1 className="text-lg font-bold text-[#F0D283]">Somm Jr. HQ Console</h1>
-            <p className="text-xs text-slate-400">Somm 用家與餐廳歷程簡明報告</p>
+            <p className="text-xs text-slate-400">Somm 用家與餐廳歷程簡明報告（可撳酒款數字展開明細）</p>
           </div>
           {data && (
             <button
@@ -127,6 +190,7 @@ export default function SommJrAdminPage() {
                 setData(null);
                 setPasscode('');
                 setTab('__report__');
+                setExpandedWsId(null);
               }}
               className="px-3 py-1.5 rounded-lg text-xs border border-[#253C73] text-slate-300"
             >
@@ -244,33 +308,122 @@ export default function SommJrAdminPage() {
                                 <th className="py-1.5 pr-3 font-medium">狀態</th>
                                 <th className="py-1.5 pr-3 font-medium">建立日期</th>
                                 <th className="py-1.5 pr-3 font-medium">離開日期</th>
-                                <th className="py-1.5 pr-3 font-medium text-right">酒款</th>
+                                <th className="py-1.5 pr-3 font-medium text-right">酒款（點擊查看）</th>
                                 <th className="py-1.5 pr-3 font-medium text-right">發票</th>
                                 <th className="py-1.5 font-medium text-right">異動</th>
                               </tr>
                             </thead>
                             <tbody>
-                              {u.workspaces.map((w) => (
-                                <tr key={w.id} className="border-b border-[#162749] last:border-b-0">
-                                  <td className="py-2 pr-3 font-semibold text-slate-100">{w.restaurant_name}</td>
-                                  <td className="py-2 pr-3">
-                                    <span
-                                      className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                                        w.isActive
-                                          ? 'bg-emerald-950 text-emerald-300 border border-emerald-500/40'
-                                          : 'bg-slate-800 text-slate-300 border border-slate-600/50'
-                                      }`}
-                                    >
-                                      {w.isActive ? '使用中' : '已離開'}
-                                    </span>
-                                  </td>
-                                  <td className="py-2 pr-3 text-slate-300">{fmtDate(w.created_at)}</td>
-                                  <td className="py-2 pr-3 text-slate-400">{fmtDate(w.deleted_at)}</td>
-                                  <td className="py-2 pr-3 text-right text-slate-200">{w.wines}</td>
-                                  <td className="py-2 pr-3 text-right text-slate-200">{w.invoices}</td>
-                                  <td className="py-2 text-right text-slate-200">{w.movements}</td>
-                                </tr>
-                              ))}
+                              {u.workspaces.map((w) => {
+                                const isExpanded = expandedWsId === w.id;
+                                return (
+                                  <Fragment key={w.id}>
+                                    <tr className="border-b border-[#162749] last:border-b-0">
+                                      <td className="py-2 pr-3 font-semibold text-slate-100">{w.restaurant_name}</td>
+                                      <td className="py-2 pr-3">
+                                        <span
+                                          className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                            w.isActive
+                                              ? 'bg-emerald-950 text-emerald-300 border border-emerald-500/40'
+                                              : 'bg-slate-800 text-slate-300 border border-slate-600/50'
+                                          }`}
+                                        >
+                                          {w.isActive ? '使用中' : '已離開'}
+                                        </span>
+                                      </td>
+                                      <td className="py-2 pr-3 text-slate-300">{fmtDate(w.created_at)}</td>
+                                      <td className="py-2 pr-3 text-slate-400">{fmtDate(w.deleted_at)}</td>
+                                      <td className="py-2 pr-3 text-right">
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleWinePanel(w.id)}
+                                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-semibold border transition ${
+                                            isExpanded
+                                              ? 'bg-[#D4AF37] text-[#070D1E] border-[#D4AF37]'
+                                              : 'bg-[#132346] text-[#F0D283] border-[#D4AF37]/40 hover:border-[#D4AF37]'
+                                          }`}
+                                        >
+                                          <span>{w.wines}</span>
+                                          <span className="text-[10px]">{isExpanded ? '▲' : '▼'}</span>
+                                        </button>
+                                      </td>
+                                      <td className="py-2 pr-3 text-right text-slate-200">{w.invoices}</td>
+                                      <td className="py-2 text-right text-slate-200">{w.movements}</td>
+                                    </tr>
+
+                                    {isExpanded && (
+                                      <tr className="border-b border-[#162749] bg-[#070D1E]/75">
+                                        <td colSpan={7} className="p-3">
+                                          <div className="rounded-xl bg-[#0A1429] border border-[#253C73] p-3 space-y-2">
+                                            <div className="flex items-center justify-between">
+                                              <p className="text-xs font-bold text-[#F0D283]">
+                                                {w.restaurant_name} — 酒款明細 Report（{w.wines} 款）
+                                              </p>
+                                              <button
+                                                type="button"
+                                                onClick={() => setExpandedWsId(null)}
+                                                className="text-[11px] text-slate-400 hover:text-slate-200"
+                                              >
+                                                收起
+                                              </button>
+                                            </div>
+
+                                            {w.wineList.length === 0 ? (
+                                              <p className="text-xs text-slate-400">呢間餐廳暫時未有酒款紀錄。</p>
+                                            ) : (
+                                              <div className="overflow-x-auto">
+                                                <table className="w-full text-xs text-left border-collapse">
+                                                  <thead>
+                                                    <tr className="text-slate-400 border-b border-[#1E335F]">
+                                                      <th className="py-1.5 pr-3 font-medium">酒款名稱</th>
+                                                      <th className="py-1.5 pr-3 font-medium">年份</th>
+                                                      <th className="py-1.5 pr-3 font-medium">供應商</th>
+                                                      <th className="py-1.5 pr-3 font-medium text-right">入貨價</th>
+                                                      <th className="py-1.5 pr-3 font-medium text-right">售價</th>
+                                                      <th className="py-1.5 pr-3 font-medium text-right">現有庫存</th>
+                                                      <th className="py-1.5 font-medium text-right">安全紅線</th>
+                                                    </tr>
+                                                  </thead>
+                                                  <tbody>
+                                                    {w.wineList.map((wine) => (
+                                                      <tr
+                                                        key={wine.id || `${getWineName(wine)}-${getWineVintage(wine)}`}
+                                                        className="border-b border-[#162749] last:border-b-0"
+                                                      >
+                                                        <td className="py-1.5 pr-3 font-semibold text-slate-100">
+                                                          {getWineName(wine)}
+                                                        </td>
+                                                        <td className="py-1.5 pr-3 text-slate-300">
+                                                          {getWineVintage(wine)}
+                                                        </td>
+                                                        <td className="py-1.5 pr-3 text-slate-300">
+                                                          {wine._supplierLabel}
+                                                        </td>
+                                                        <td className="py-1.5 pr-3 text-right text-slate-200">
+                                                          {fmtMoney(getWineCost(wine))}
+                                                        </td>
+                                                        <td className="py-1.5 pr-3 text-right text-slate-200">
+                                                          {fmtMoney(getWineSell(wine))}
+                                                        </td>
+                                                        <td className="py-1.5 pr-3 text-right font-semibold text-[#F0D283]">
+                                                          {getWineStock(wine)}
+                                                        </td>
+                                                        <td className="py-1.5 text-right text-slate-400">
+                                                          {getWinePar(wine)}
+                                                        </td>
+                                                      </tr>
+                                                    ))}
+                                                  </tbody>
+                                                </table>
+                                              </div>
+                                            )}
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    )}
+                                  </Fragment>
+                                );
+                              })}
                             </tbody>
                           </table>
                         </div>
