@@ -1030,22 +1030,91 @@ export default function SommJrPage() {
         )}
       </main>
 
-      <nav className="fixed bottom-0 inset-x-0 z-20 bg-[#0A1329]/95 border-t border-[#1A2B54]">
-        <div className="max-w-md mx-auto grid grid-cols-5 py-2 text-[10px] text-center">
-          <button type="button" onClick={() => setActivePanel('home')} className={activePanel === 'home' ? 'text-[#F0D283] font-bold' : 'text-slate-400'}>
-            {t.navHome}
+      <nav className="fixed bottom-0 inset-x-0 z-40 bg-[#0A1329]/95 backdrop-blur-md border-t border-[#D4AF37]/25 shadow-[0_-8px_24px_rgba(0,0,0,0.45)] pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <div className="max-w-md mx-auto grid grid-cols-5 px-1 pt-1.5 text-[10px] text-center">
+          <button
+            type="button"
+            onClick={() => setActivePanel('home')}
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition ${
+              activePanel === 'home' ? 'text-[#F0D283] font-bold bg-[#D4AF37]/10' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {activePanel === 'home' && (
+              <span className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-full bg-[#D4AF37]" />
+            )}
+            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 10.5 12 3l9 7.5" />
+              <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" />
+            </svg>
+            <span className="leading-none">{t.navHome}</span>
           </button>
-          <button type="button" onClick={() => workspace && refreshWorkspaceData(workspace.id)} className="text-slate-400">
-            {t.navInvoice} ({invoices.length})
+
+          <button
+            type="button"
+            onClick={() => workspace && refreshWorkspaceData(workspace.id)}
+            className="relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-slate-400 hover:text-slate-200 transition"
+          >
+            <div className="relative">
+              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M6 2h9l5 5v15l-3-2-2 2-3-2-3 2-3-2V2z" />
+                <path d="M9 11h6M9 15h4" />
+              </svg>
+              {invoices.length > 0 && (
+                <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#D4AF37] text-[#070D1E] text-[9px] font-bold flex items-center justify-center leading-none">
+                  {invoices.length > 99 ? '99+' : invoices.length}
+                </span>
+              )}
+            </div>
+            <span className="leading-none">{t.navInvoice}</span>
           </button>
-          <button type="button" onClick={() => setActivePanel('stock')} className={activePanel === 'stock' ? 'text-[#F0D283] font-bold' : 'text-slate-400'}>
-            {t.navStock}
+
+          <button
+            type="button"
+            onClick={() => setActivePanel('stock')}
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition ${
+              activePanel === 'stock' ? 'text-[#F0D283] font-bold bg-[#D4AF37]/10' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {activePanel === 'stock' && (
+              <span className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-full bg-[#D4AF37]" />
+            )}
+            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M8 22h8" />
+              <path d="M12 15v7" />
+              <path d="M7 3h10l-1 7a4 4 0 0 1-8 0L7 3z" />
+            </svg>
+            <span className="leading-none">{t.navStock}</span>
           </button>
-          <button type="button" onClick={() => setActivePanel('report')} className={activePanel === 'report' ? 'text-[#F0D283] font-bold' : 'text-slate-400'}>
-            {t.navProfit}
+
+          <button
+            type="button"
+            onClick={() => setActivePanel('report')}
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition ${
+              activePanel === 'report' ? 'text-[#F0D283] font-bold bg-[#D4AF37]/10' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {activePanel === 'report' && (
+              <span className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-full bg-[#D4AF37]" />
+            )}
+            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 20V10" />
+              <path d="M10 20V4" />
+              <path d="M16 20v-7" />
+              <path d="M2 20h20" />
+            </svg>
+            <span className="leading-none">{t.navProfit}</span>
           </button>
-          <button type="button" onClick={() => setShowSwitchModal(true)} className="text-slate-400">
-            {t.navSwitch}
+
+          <button
+            type="button"
+            onClick={() => setShowSwitchModal(true)}
+            className="relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-slate-400 hover:text-slate-200 transition"
+          >
+            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M7 10h14l-4-4" />
+              <path d="M17 14H3l4 4" />
+            </svg>
+            <span className="leading-none">{t.navSwitch}</span>
           </button>
         </div>
       </nav>
