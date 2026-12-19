@@ -1014,17 +1014,82 @@ export default function SommJrPage() {
         </section>
 
         {activePanel === 'report' && (
-          <section className="rounded-2xl bg-[#0D1830]/95 border border-[#D4AF37]/40 p-3.5 space-y-1.5 text-xs">
-            <p className="font-bold text-[#F0D283]">{t.reportTitle}</p>
+          <section className="rounded-2xl bg-[#0D1830]/95 border border-[#D4AF37]/40 p-4 space-y-3.5 text-xs mb-20">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="font-bold text-sm text-[#F0D283]">{t.reportTitle}</p>
+                <p className="text-[11px] text-slate-400">{workspace?.name || 'Somm Jr.'}</p>
+              </div>
+              <button
+                type="button"
+                disabled={report.items.length === 0}
+                onClick={() => {
+                  const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+                  const hasSold = report.items.some((r) => r.total_sold_bottles != null || r.sold_bottles != null);
+                  const headers = ['酒款名稱', ...(hasSold ? ['賣出支數'] : []), '總毛利 (HK$)', '毛利率 (%)'];
+                  const rows = report.items.map((r) => {
+                    const sold = r.total_sold_bottles ?? r.sold_bottles ?? '';
+                    return [
+                      escapeCsv(r.wine_name),
+                      ...(hasSold ? [escapeCsv(sold)] : []),
+                      escapeCsv(Number(r.total_gross_profit || 0).toFixed(2)),
+                      escapeCsv(r.gp_percent ?? ''),
+                    ].join(',');
+                  });
+                  const summaryRow = [
+                    escapeCsv('合計 Total'),
+                    ...(hasSold ? [escapeCsv(report.summary.totalSoldBottles || 0)] : []),
+                    escapeCsv(Number(report.summary.totalGrossProfit || 0).toFixed(2)),
+                    escapeCsv(''),
+                  ].join(',');
+                  const csvContent = '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows, summaryRow].join('\r\n');
+                  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                  const url = URL.createObjectURL(blob);
+                  const link = document.createElement('a');
+                  const safeName = (workspace?.name || 'somm-jr').replace(/[^a-zA-Z0-9\u4e00-\u9fff_-]/g, '_');
+                  const dateStr = new Date().toISOString().slice(0, 10);
+                  link.href = url;
+                  link.download = `${safeName}_profit_report_${dateStr}.csv`;
+                  document.body.appendChild(link);
+                  link.click();
+                  document.body.removeChild(link);
+                  URL.revokeObjectURL(url);
+                  setStatusMessage('已匯出利潤報表 CSV');
+                }}
+                className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-[#070D1E] font-bold text-[11px] hover:bg-[#F0D283] disabled:opacity-40 disabled:cursor-not-allowed transition shrink-0"
+              >
+                匯出 CSV
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl bg-[#070D1E]/85 border border-[#1E3361] p-2.5">
+                <p className="text-[10px] text-slate-400">總賣出支數</p>
+                <p className="text-sm font-bold text-slate-100 mt-0.5">{Number(report.summary.totalSoldBottles || 0).toLocaleString()}</p>
+              </div>
+              <div className="rounded-xl bg-[#070D1E]/85 border border-[#D4AF37]/30 p-2.5">
+                <p className="text-[10px] text-slate-400">總毛利 (HK$)</p>
+                <p className="text-sm font-bold text-[#F0D283] mt-0.5">${Number(report.summary.totalGrossProfit || 0).toLocaleString()}</p>
+              </div>
+              <div className="rounded-xl bg-[#070D1E]/85 border border-red-500/30 p-2.5">
+                <p className="text-[10px] text-slate-400">紅線警報</p>
+                <p className="text-sm font-bold text-red-400 mt-0.5">{Number(report.summary.redAlertCount || 0)}</p>
+              </div>
+            </div>
+
             {report.items.length === 0 ? (
-              <p className="text-slate-400">{t.noData}</p>
+              <p className="text-slate-400 text-center py-4">{t.noData}</p>
             ) : (
-              report.items.slice(0, 8).map((row) => (
-                <div key={row.wine_id} className="flex justify-between border-b border-[#1E3361] py-1">
-                  <span>{row.wine_name}</span>
-                  <span className="text-[#F0D283]">GP ${Number(row.total_gross_profit || 0).toFixed(0)} ({row.gp_percent}%)</span>
-                </div>
-              ))
+              <div className="max-h-72 overflow-y-auto divide-y divide-[#1E3361] pr-1">
+                {report.items.map((row) => (
+                  <div key={row.wine_id} className="flex items-center justify-between gap-2 py-2">
+                    <span className="text-slate-200 truncate">{row.wine_name}</span>
+                    <span className="text-[#F0D283] font-medium shrink-0">
+                      GP ${Number(row.total_gross_profit || 0).toFixed(0)} ({row.gp_percent}%)
+                    </span>
+                  </div>
+                ))}
+              </div>
             )}
           </section>
         )}
