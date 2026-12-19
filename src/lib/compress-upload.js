@@ -3,8 +3,8 @@
 export async function compressImageFile(file, options = {}) {
   const maxWidth = options.maxWidth ?? 1600;
   const maxHeight = options.maxHeight ?? 1600;
-  const quality = options.quality ?? 0.78;
-  const targetMaxBytes = options.targetMaxBytes ?? 900 * 1024; // ~900KB
+  const quality = options.quality ?? 0.82;
+  const targetMaxBytes = options.targetMaxBytes ?? 1500 * 1024; // ~1.5MB
 
   const bitmap = await createImageBitmap(file);
   let { width, height } = bitmap;
@@ -25,7 +25,7 @@ export async function compressImageFile(file, options = {}) {
     canvas.toBlob(resolve, 'image/jpeg', currentQuality)
   );
 
-  while (blob && blob.size > targetMaxBytes && currentQuality > 0.45) {
+  while (blob && blob.size > targetMaxBytes && currentQuality > 0.70) {
     currentQuality = Number((currentQuality - 0.1).toFixed(2));
     blob = await new Promise((resolve) =>
       canvas.toBlob(resolve, 'image/jpeg', currentQuality)
