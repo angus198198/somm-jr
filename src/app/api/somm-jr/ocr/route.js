@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
-const MODEL = process.env.OPENROUTER_OCR_MODEL || 'google/gemini-3.8-flash';
+const PRIMARY_MODEL = process.env.OPENROUTER_OCR_MODEL || 'google/gemini-3.5-flash-lite';
+const FALLBACK_MODEL = process.env.OPENROUTER_OCR_FALLBACK_MODEL || 'google/gemini-3.8-flash';
 
 function extractJson(text = '') {
   const cleaned = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
@@ -12,6 +13,90 @@ function extractJson(text = '') {
   } catch {
     return null;
   }
+}
+
+function normalizeItems(rawItems) {
+  if (!Array.isArray(rawItems)) return [];
+  return rawItems
+    .map((item) => ({
+      wine_name: String(item?.wine_name || '').trim(),
+      vintage: String(item?.vintage || 'NV').trim() || 'NV',
+      bottle_qty: Math.max(1, Math.round(Number(item?.bottle_qty || 1))),
+      unit_cost: Math.max(0, Number(item?.unit_cost || 0)),
+    }))
+    .filter((item) => item.wine_name);
+}
+
+async function callOpenRouter({ apiKey, model, prompt, dataUrl }) {
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      'HTTP-Referer': 'https://somm-jr.vercel.app',
+      'X-Title': 'Somm Jr. Invoice OCR',
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0.1,
+      max_tokens: 2048,
+      reasoning: { effort: 'none' },
+      response_format: { type: 'json_object' },
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: prompt },
+            {
+              type: 'image_url',
+              image_url: { url: dataUrl },
+            },
+          ],
+        },
+      ],
+    }),
+  });
+
+  const json = await res.json();
+  if (!res.ok) {
+    return {
+      ok: false,
+      status: res.status,
+      error: json?.error?.message || 'OpenRouter OCR request failed',
+      detail: json?.error || null,
+      model,
+    };
+  }
+
+  const choice = json?.choices?.[0];
+  const finishReason = choice?.finish_reason || null;
+  const rawText = choice?.message?.content || '';
+  const textStr = typeof rawText === 'string' ? rawText : JSON.stringify(rawText);
+  const parsed = extractJson(textStr);
+
+  if (!parsed) {
+    return {
+      ok: false,
+      status: 422,
+      error:
+        finishReason === 'length'
+          ? 'OCR output truncated (max_tokens reached)'
+          : 'Could not parse structured JSON from OCR output',
+      finishReason,
+      rawText: textStr.slice(0, 500),
+      model,
+    };
+  }
+
+  const items = normalizeItems(parsed.items);
+  return {
+    ok: true,
+    invoice_number: parsed.invoice_number ? String(parsed.invoice_number).trim() : null,
+    supplier_name: parsed.supplier_name ? String(parsed.supplier_name).trim() : null,
+    items,
+    finishReason,
+    model,
+  };
 }
 
 export async function POST(request) {
@@ -61,74 +146,70 @@ export async function POST(request) {
       'If multiple wines appear, include all of them in items. Do not invent values.',
     ].join('\n');
 
-    const orRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer': 'https://somm-jr.vercel.app',
-        'X-Title': 'Somm Jr. Invoice OCR',
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        temperature: 0.1,
-        max_tokens: 2048,
-        response_format: { type: 'json_object' },
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: prompt },
-              {
-                type: 'image_url',
-                image_url: { url: dataUrl },
-              },
-            ],
-          },
-        ],
-      }),
+    // 第 1 層：平價模型優先
+    const primaryResult = await callOpenRouter({
+      apiKey,
+      model: PRIMARY_MODEL,
+      prompt,
+      dataUrl,
     });
 
-    const orJson = await orRes.json();
-    if (!orRes.ok) {
+    if (primaryResult.ok && primaryResult.items.length > 0) {
+      return NextResponse.json({
+        ...primaryResult,
+        usedFallback: false,
+      });
+    }
+
+    // 第 2 層：解析失敗、截斷或 items 為空時，自動升級至高階模型
+    const shouldFallback =
+      FALLBACK_MODEL &&
+      FALLBACK_MODEL !== PRIMARY_MODEL &&
+      (!primaryResult.ok || primaryResult.items.length === 0);
+
+    if (shouldFallback) {
+      const fallbackResult = await callOpenRouter({
+        apiKey,
+        model: FALLBACK_MODEL,
+        prompt,
+        dataUrl,
+      });
+
+      if (fallbackResult.ok) {
+        return NextResponse.json({
+          ...fallbackResult,
+          usedFallback: true,
+          primaryError: primaryResult.ok ? 'Empty items from primary model' : primaryResult.error,
+        });
+      }
+
       return NextResponse.json(
         {
-          error: orJson?.error?.message || 'OpenRouter OCR request failed',
-          detail: orJson?.error || null,
+          error: fallbackResult.error || primaryResult.error,
+          primaryModel: PRIMARY_MODEL,
+          fallbackModel: FALLBACK_MODEL,
+          primaryError: primaryResult.ok ? 'Empty items' : primaryResult.error,
+          finishReason: fallbackResult.finishReason || primaryResult.finishReason || null,
         },
-        { status: orRes.status }
+        { status: fallbackResult.status || 502 }
       );
     }
 
-    const rawText = orJson?.choices?.[0]?.message?.content || '';
-    const parsed = extractJson(typeof rawText === 'string' ? rawText : JSON.stringify(rawText));
-    if (!parsed) {
+    if (!primaryResult.ok) {
       return NextResponse.json(
         {
-          error: 'Could not parse structured JSON from OCR output',
-          rawText: String(rawText).slice(0, 500),
+          error: primaryResult.error,
+          detail: primaryResult.detail || null,
+          finishReason: primaryResult.finishReason || null,
+          model: PRIMARY_MODEL,
         },
-        { status: 422 }
+        { status: primaryResult.status || 502 }
       );
     }
-
-    const items = Array.isArray(parsed.items)
-      ? parsed.items
-          .map((item) => ({
-            wine_name: String(item?.wine_name || '').trim(),
-            vintage: String(item?.vintage || 'NV').trim() || 'NV',
-            bottle_qty: Math.max(1, Math.round(Number(item?.bottle_qty || 1))),
-            unit_cost: Math.max(0, Number(item?.unit_cost || 0)),
-          }))
-          .filter((item) => item.wine_name)
-      : [];
 
     return NextResponse.json({
-      ok: true,
-      invoice_number: parsed.invoice_number ? String(parsed.invoice_number).trim() : null,
-      supplier_name: parsed.supplier_name ? String(parsed.supplier_name).trim() : null,
-      items,
-      model: MODEL,
+      ...primaryResult,
+      usedFallback: false,
     });
   } catch (err) {
     return NextResponse.json({ error: err.message || 'OCR error' }, { status: 500 });
