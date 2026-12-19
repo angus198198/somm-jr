@@ -32,21 +32,46 @@ export async function GET(request) {
          stock_status
        FROM somm_jr.v_wine_profit_and_alerts
        WHERE workspace_id = $1
-       ORDER BY total_gross_profit DESC, wine_name ASC`,
+       ORDER BY
+         CASE WHEN COALESCE(menu_price, 0) > 0 THEN 0 ELSE 1 END ASC,
+         total_gross_profit DESC,
+         wine_name ASC`,
       [workspaceId]
     );
 
-    const summary = res.rows.reduce(
+    const items = res.rows.map((row) => {
+      const menuPrice = Number(row.menu_price || 0);
+      const isMissingPrice = menuPrice <= 0;
+      return {
+        ...row,
+        is_missing_price: isMissingPrice,
+        profit_per_bottle: isMissingPrice ? null : row.profit_per_bottle,
+        gp_percent: isMissingPrice ? null : row.gp_percent,
+        total_gross_profit: isMissingPrice ? 0 : Number(row.total_gross_profit || 0),
+      };
+    });
+
+    const summary = items.reduce(
       (acc, row) => {
-        acc.totalSoldBottles += Number(row.sold_bottles || 0);
-        acc.totalGrossProfit += Number(row.total_gross_profit || 0);
+        const sold = Number(row.sold_bottles || 0);
+        acc.totalSoldBottles += sold;
+        if (!row.is_missing_price) {
+          acc.totalGrossProfit += Number(row.total_gross_profit || 0);
+        } else if (sold > 0) {
+          acc.missingPriceSoldCount += 1;
+        }
         if (row.is_red_alert) acc.redAlertCount += 1;
         return acc;
       },
-      { totalSoldBottles: 0, totalGrossProfit: 0, redAlertCount: 0 }
+      {
+        totalSoldBottles: 0,
+        totalGrossProfit: 0,
+        redAlertCount: 0,
+        missingPriceSoldCount: 0,
+      }
     );
 
-    return NextResponse.json({ summary, items: res.rows });
+    return NextResponse.json({ summary, items });
   } catch (err) {
     console.error('GET /api/somm-jr/sales error:', err);
     return NextResponse.json({ error: '讀取利潤報表失敗' }, { status: 500 });
@@ -131,13 +156,17 @@ export async function POST(request) {
 
     await client.query('COMMIT');
 
-    const unitProfit = Number(wine.menu_price || 0) - Number(wine.cost_price || 0);
+    const menuPrice = Number(wine.menu_price || 0);
+    const hasPrice = menuPrice > 0;
+    const unitProfit = hasPrice ? menuPrice - Number(wine.cost_price || 0) : null;
+
     return NextResponse.json({
       success: true,
       previousStock: prevStock,
       currentStock: nextStock,
       soldQty,
-      estimatedGrossProfit: Number((soldQty * unitProfit).toFixed(2)),
+      missingMenuPrice: !hasPrice,
+      estimatedGrossProfit: hasPrice ? Number((soldQty * unitProfit).toFixed(2)) : null,
     });
   } catch (err) {
     await client.query('ROLLBACK');

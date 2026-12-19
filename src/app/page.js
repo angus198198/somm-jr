@@ -128,6 +128,9 @@ export default function SommJrPage() {
   const [activePanel, setActivePanel] = useState('home');
   const [showSwitchModal, setShowSwitchModal] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
+  const [editingPriceId, setEditingPriceId] = useState(null);
+  const [editingPriceVal, setEditingPriceVal] = useState('');
+  const [savingPrice, setSavingPrice] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const [phoneInput, setPhoneInput] = useState('');
@@ -1025,21 +1028,26 @@ export default function SommJrPage() {
                 disabled={report.items.length === 0}
                 onClick={() => {
                   const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
-                  const hasSold = report.items.some((r) => r.total_sold_bottles != null || r.sold_bottles != null);
-                  const headers = ['酒款名稱', ...(hasSold ? ['賣出支數'] : []), '總毛利 (HK$)', '毛利率 (%)'];
+                  const headers = ['酒款名稱', '賣出支數', '入貨價 (HK$)', '售價 (HK$)', '總毛利 (HK$)', '毛利率 (%)', '狀態'];
                   const rows = report.items.map((r) => {
-                    const sold = r.total_sold_bottles ?? r.sold_bottles ?? '';
+                    const hasPrice = Number(r.menu_price || 0) > 0;
                     return [
                       escapeCsv(r.wine_name),
-                      ...(hasSold ? [escapeCsv(sold)] : []),
-                      escapeCsv(Number(r.total_gross_profit || 0).toFixed(2)),
-                      escapeCsv(r.gp_percent ?? ''),
+                      escapeCsv(r.sold_bottles ?? 0),
+                      escapeCsv(Number(r.cost_price || 0).toFixed(2)),
+                      escapeCsv(hasPrice ? Number(r.menu_price).toFixed(2) : ''),
+                      escapeCsv(hasPrice ? Number(r.total_gross_profit || 0).toFixed(2) : ''),
+                      escapeCsv(hasPrice ? (r.gp_percent ?? '') : ''),
+                      escapeCsv(hasPrice ? '正常' : '未設售價'),
                     ].join(',');
                   });
                   const summaryRow = [
-                    escapeCsv('合計 Total'),
-                    ...(hasSold ? [escapeCsv(report.summary.totalSoldBottles || 0)] : []),
+                    escapeCsv('合計 Total（只計已設售價）'),
+                    escapeCsv(report.summary.totalSoldBottles || 0),
+                    escapeCsv(''),
+                    escapeCsv(''),
                     escapeCsv(Number(report.summary.totalGrossProfit || 0).toFixed(2)),
+                    escapeCsv(''),
                     escapeCsv(''),
                   ].join(',');
                   const csvContent = '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows, summaryRow].join('\r\n');
@@ -1077,18 +1085,138 @@ export default function SommJrPage() {
               </div>
             </div>
 
+            {Number(report.summary.missingPriceSoldCount || 0) > 0 && (
+              <div className="rounded-xl bg-amber-500/10 border border-amber-400/35 px-3 py-2 text-[11px] text-amber-200">
+                有 <strong>{report.summary.missingPriceSoldCount}</strong> 款已賣出酒款未設售價，已暫緩計入總毛利。撳下面「填售價」即可即時重算。
+              </div>
+            )}
+
             {report.items.length === 0 ? (
               <p className="text-slate-400 text-center py-4">{t.noData}</p>
             ) : (
-              <div className="max-h-72 overflow-y-auto divide-y divide-[#1E3361] pr-1">
-                {report.items.map((row) => (
-                  <div key={row.wine_id} className="flex items-center justify-between gap-2 py-2">
-                    <span className="text-slate-200 truncate">{row.wine_name}</span>
-                    <span className="text-[#F0D283] font-medium shrink-0">
-                      GP ${Number(row.total_gross_profit || 0).toFixed(0)} ({row.gp_percent}%)
-                    </span>
-                  </div>
-                ))}
+              <div className="max-h-80 overflow-y-auto divide-y divide-[#1E3361] pr-1">
+                {report.items.map((row) => {
+                  const hasPrice = Number(row.menu_price || 0) > 0;
+                  const cost = Number(row.cost_price || 0);
+                  const isEditing = editingPriceId === row.wine_id;
+
+                  return (
+                    <div key={row.wine_id} className="py-2.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-slate-200 truncate">{row.wine_name}</p>
+                          <p className="text-[10px] text-slate-400">
+                            成本 ${cost.toFixed(0)}{hasPrice ? ` · 售價 ${Number(row.menu_price).toFixed(0)}` : ''}{Number(row.sold_bottles || 0) > 0 ? ` · 已賣 ${row.sold_bottles} 支` : ''}
+                          </p>
+                        </div>
+
+                        {hasPrice ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingPriceId(isEditing ? null : row.wine_id);
+                              setEditingPriceVal(String(Math.round(Number(row.menu_price))));
+                            }}
+                            className="text-[#F0D283] font-medium shrink-0 hover:underline"
+                          >
+                            GP ${Number(row.total_gross_profit || 0).toFixed(0)} ({row.gp_percent}%)
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingPriceId(isEditing ? null : row.wine_id);
+                              setEditingPriceVal(cost > 0 ? String(Math.round(cost * 3)) : '');
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-amber-400/20 border border-amber-400/40 text-amber-200 text-[10px] font-semibold shrink-0 hover:bg-amber-400/30 transition"
+                          >
+                            填售價
+                          </button>
+                        )}
+                      </div>
+
+                      {isEditing && (
+                        <div className="rounded-xl bg-[#070D1E] border border-[#D4AF37]/30 p-2.5 space-y-2">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {cost > 0 && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingPriceVal(String(Math.round(cost * 2.5)))}
+                                  className="px-2 py-0.5 rounded bg-[#142347] text-[10px] text-slate-200 hover:text-[#F0D283]"
+                                >
+                                  ×2.5 (${Math.round(cost * 2.5)})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingPriceVal(String(Math.round(cost * 3)))}
+                                  className="px-2 py-0.5 rounded bg-[#142347] text-[10px] text-slate-200 hover:text-[#F0D283]"
+                                >
+                                  ×3 (${Math.round(cost * 3)})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingPriceVal(String(Math.round(cost / 0.35)))}
+                                  className="px-2 py-0.5 rounded bg-[#142347] text-[10px] text-slate-200 hover:text-[#F0D283]"
+                                >
+                                  GP 65% (${Math.round(cost / 0.35)})
+                                </button>
+                              </>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="number"
+                              min="0"
+                              step="1"
+                              value={editingPriceVal}
+                              onChange={(e) => setEditingPriceVal(e.target.value)}
+                              placeholder="輸入餐廳售價 (HK$)"
+                              className="flex-1 rounded-lg bg-[#0D1830] border border-[#1E3361] px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
+                            />
+                            <button
+                              type="button"
+                              disabled={savingPrice || !workspace?.id || Number(editingPriceVal) <= 0}
+                              onClick={async () => {
+                                try {
+                                  setSavingPrice(true);
+                                  const res = await fetch('/api/somm-jr/wines', {
+                                    method: 'PATCH',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                      id: row.wine_id,
+                                      workspaceId: workspace.id,
+                                      menu_price: Number(editingPriceVal),
+                                    }),
+                                  });
+                                  if (!res.ok) throw new Error('更新售價失敗');
+                                  setEditingPriceId(null);
+                                  setEditingPriceVal('');
+                                  await refreshWorkspaceData(workspace.id);
+                                  setStatusMessage(`已更新 ${row.wine_name} 售價為 ${Number(editingPriceVal).toFixed(0)}`);
+                                } catch (err) {
+                                  setStatusMessage(err.message || '更新售價失敗');
+                                } finally {
+                                  setSavingPrice(false);
+                                }
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-[#070D1E] font-bold text-[11px] disabled:opacity-40"
+                            >
+                              {savingPrice ? '儲存中...' : '儲存'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingPriceId(null)}
+                              className="px-2 py-1.5 rounded-lg text-slate-400 text-[11px] hover:text-slate-200"
+                            >
+                              取消
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>
