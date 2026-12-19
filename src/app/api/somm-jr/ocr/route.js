@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-const MODEL = process.env.OPENROUTER_OCR_MODEL || 'google/gemini-2.5-flash';
+const MODEL = process.env.OPENROUTER_OCR_MODEL || 'google/gemini-3.8-flash';
 
 function extractJson(text = '') {
   const cleaned = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
