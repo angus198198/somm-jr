@@ -1,69 +1,749 @@
-import Image from "next/image";
+'use client';
 
-export default function Home() {
+import { useEffect, useState, useCallback } from 'react';
+import { prepareInvoiceUpload } from '@/lib/compress-upload';
+
+const COPY = {
+  zh: {
+    subtitle: 'Somm 隨身落貨與計數助手',
+    managing: '現正管理餐廳',
+    switchBtn: '轉餐廳 / 重新設定 ⇄',
+    profit: '本月利潤',
+    stockValue: '庫存總值',
+    redAlert: '紅線補貨',
+    scanTitle: '影發票入貨',
+    scanDesc: '手機拍照 / PDF 先壓縮，再確認入貨寫入 Neon',
+    salesTitle: '記銷量 / 每日盤點',
+    salesDesc: '逐支扣減或快速盤點反推',
+    stockTitle: '酒單庫存與紅線',
+    stockDesc: '款低於紅線 • 待補貨',
+    reportTitle: '生成利潤報表',
+    reportDesc: '一鍵看每支毛利與 GP%',
+    supplierTitle: '供應商與落貨單',
+    supplierDesc: 'M.O.Q、數期與 WhatsApp 草稿',
+    excelTitle: '匯入 / 匯出 Excel 酒單',
+    excelDesc: '酒名、入貨價、售價、供應商、M.O.Q、數期、紅線',
+    importBtn: '匯入 CSV / Excel',
+    exportBtn: '匯出 CSV 範本',
+    bannerTitle: '庫存紅線警報',
+    bannerCta: '查看補貨清單 →',
+    navHome: '主頁',
+    navInvoice: '發票',
+    navStock: '酒單庫存',
+    navProfit: '利潤報表',
+    navSwitch: '轉工',
+    modalTitle: '註冊 / 轉餐廳 / 重新設定',
+    modalDesc: '離開現有餐廳會作軟刪除（表面移除），Neon 後台完整保留歷程。',
+    phonePlaceholder: '電話（例如：91234567）',
+    namePlaceholder: '姓名（例如：Angus）',
+    newRestaurantPlaceholder: '餐廳名稱（例如：Central Bistro）',
+    registerBtn: '登記 / 載入',
+    leaveBtn: '軟刪除現有餐廳',
+    createBtn: '建立新餐廳戶口',
+    closeBtn: '關閉',
+    confirmInvoice: '確認發票入貨（+庫存）',
+    saveSale: '記錄銷量',
+    copyDraft: '複製 WhatsApp 草稿',
+    noData: '暫無資料',
+  },
+  en: {
+    subtitle: 'Somm Assistant for Ordering & Profit',
+    managing: 'Active Workspace',
+    switchBtn: 'Switch / Setup ⇄',
+    profit: 'Monthly Profit',
+    stockValue: 'Stock Value',
+    redAlert: 'Red Alerts',
+    scanTitle: 'Scan Invoice',
+    scanDesc: 'Compress photo/PDF locally, confirm stock-in to Neon',
+    salesTitle: 'Log Sales / Stocktake',
+    salesDesc: 'Deduct bottles or quick count',
+    stockTitle: 'Wine Stock & Alerts',
+    stockDesc: 'items below threshold',
+    reportTitle: 'Profit Report',
+    reportDesc: 'Unit profit, total GP & GP%',
+    supplierTitle: 'Suppliers & PO Drafts',
+    supplierDesc: 'MOQ, credit terms & WhatsApp',
+    excelTitle: 'Import / Export Excel',
+    excelDesc: 'Wine, cost, price, supplier, MOQ, terms, alert',
+    importBtn: 'Import CSV',
+    exportBtn: 'Export CSV',
+    bannerTitle: 'Red-Line Stock Alert',
+    bannerCta: 'Restock List →',
+    navHome: 'Home',
+    navInvoice: 'Invoices',
+    navStock: 'Inventory',
+    navProfit: 'Profit',
+    navSwitch: 'Switch',
+    modalTitle: 'Register / Switch Restaurant',
+    modalDesc: 'Leaving soft-deletes the UI view while preserving full history in Neon.',
+    phonePlaceholder: 'Phone (e.g. 91234567)',
+    namePlaceholder: 'Name (e.g. Angus)',
+    newRestaurantPlaceholder: 'Restaurant name (e.g. Central Bistro)',
+    registerBtn: 'Register / Load',
+    leaveBtn: 'Soft-Delete Current',
+    createBtn: 'Create Workspace',
+    closeBtn: 'Close',
+    confirmInvoice: 'Confirm Stock-In',
+    saveSale: 'Record Sale',
+    copyDraft: 'Copy WhatsApp Draft',
+    noData: 'No records yet',
+  },
+};
+
+function parseCsvRows(text) {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length < 2) return [];
+  const headers = lines[0].split(',').map((h) => h.replace(/^"|"$/g, '').trim());
+  return lines.slice(1).map((line) => {
+    const cols = line.split(',').map((c) => c.replace(/^"|"$/g, '').trim());
+    const obj = {};
+    headers.forEach((h, i) => {
+      obj[h] = cols[i] ?? '';
+    });
+    return obj;
+  });
+}
+
+export default function SommJrPage() {
+  const [lang, setLang] = useState('zh');
+  const [user, setUser] = useState(null);
+  const [workspace, setWorkspace] = useState(null);
+  const [wines, setWines] = useState([]);
+  const [invoices, setInvoices] = useState([]);
+  const [report, setReport] = useState({
+    summary: { totalSoldBottles: 0, totalGrossProfit: 0, redAlertCount: 0 },
+    items: [],
+  });
+  const [alerts, setAlerts] = useState({
+    redAlertCount: 0,
+    redAlerts: [],
+    supplierDrafts: [],
+    dueInvoices: [],
+  });
+
+  const [activePanel, setActivePanel] = useState('home');
+  const [showSwitchModal, setShowSwitchModal] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const [phoneInput, setPhoneInput] = useState('');
+  const [nameInput, setNameInput] = useState('');
+  const [restaurantInput, setRestaurantInput] = useState('');
+
+  const [invoiceNumber, setInvoiceNumber] = useState('');
+  const [invoiceWineId, setInvoiceWineId] = useState('');
+  const [invoiceBottles, setInvoiceBottles] = useState('6');
+  const [invoiceCost, setInvoiceCost] = useState('');
+  const [invoiceUploadMeta, setInvoiceUploadMeta] = useState(null);
+
+  const [saleWineId, setSaleWineId] = useState('');
+  const [saleMode, setSaleMode] = useState('deduct');
+  const [saleQty, setSaleQty] = useState('1');
+
+  const t = COPY[lang];
+
+  const refreshWorkspaceData = useCallback(async (wsId, currentLang = lang) => {
+    if (!wsId) return;
+    setLoading(true);
+    try {
+      const [winesRes, invRes, salesRes, alertsRes] = await Promise.all([
+        fetch(`/api/somm-jr/wines?workspaceId=${encodeURIComponent(wsId)}`),
+        fetch(`/api/somm-jr/invoices?workspaceId=${encodeURIComponent(wsId)}`),
+        fetch(`/api/somm-jr/sales?workspaceId=${encodeURIComponent(wsId)}`),
+        fetch(`/api/somm-jr/alerts?workspaceId=${encodeURIComponent(wsId)}&lang=${currentLang}`),
+      ]);
+
+      if (winesRes.ok) {
+        const d = await winesRes.json();
+        const list = d.wines || [];
+        setWines(list);
+        if (list[0]) {
+          setInvoiceWineId((prev) => prev || String(list[0].id));
+          setSaleWineId((prev) => prev || String(list[0].id));
+        }
+      }
+      if (invRes.ok) {
+        const d = await invRes.json();
+        setInvoices(d.invoices || []);
+      }
+      if (salesRes.ok) {
+        const d = await salesRes.json();
+        setReport({
+          summary: d.summary || { totalSoldBottles: 0, totalGrossProfit: 0, redAlertCount: 0 },
+          items: d.items || [],
+        });
+      }
+      if (alertsRes.ok) {
+        const d = await alertsRes.json();
+        setAlerts({
+          redAlertCount: d.redAlertCount || 0,
+          redAlerts: d.redAlerts || [],
+          supplierDrafts: d.supplierDrafts || [],
+          dueInvoices: d.dueInvoices || [],
+        });
+      }
+    } catch (err) {
+      console.error(err);
+      setStatusMessage('載入 Neon 資料失敗');
+    } finally {
+      setLoading(false);
+    }
+  }, [lang]);
+
+  useEffect(() => {
+    const savedPhone = typeof window !== 'undefined' ? localStorage.getItem('somm_jr_phone') : '';
+    if (!savedPhone) return;
+    setPhoneInput(savedPhone);
+    fetch(`/api/somm-jr/workspace?phone=${encodeURIComponent(savedPhone)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.user) setUser(d.user);
+        if (d.activeWorkspace) {
+          setWorkspace(d.activeWorkspace);
+          refreshWorkspaceData(d.activeWorkspace.id, lang);
+        }
+      })
+      .catch(() => {});
+  }, [refreshWorkspaceData, lang]);
+
+  async function handleRegisterOrLoad(e) {
+    e.preventDefault();
+    const res = await fetch('/api/somm-jr/workspace', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'register',
+        full_name: nameInput,
+        phone: phoneInput,
+        restaurant_name: restaurantInput,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setStatusMessage(data.error || '登記失敗');
+      return;
+    }
+    localStorage.setItem('somm_jr_phone', data.user.phone);
+    setUser(data.user);
+    setWorkspace(data.activeWorkspace);
+    setShowSwitchModal(false);
+    setStatusMessage(`已連線：${data.activeWorkspace.restaurant_name}`);
+    await refreshWorkspaceData(data.activeWorkspace.id);
+  }
+
+  async function handleSoftDeleteCurrent() {
+    if (!user?.id || !workspace?.id) return;
+    const res = await fetch('/api/somm-jr/workspace', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'leave',
+        userId: user.id,
+        workspaceId: workspace.id,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setStatusMessage(data.error || '軟刪除失敗');
+      return;
+    }
+    setWorkspace(null);
+    setWines([]);
+    setInvoices([]);
+    setShowSwitchModal(false);
+    setStatusMessage(`已軟刪除「${data.removedWorkspace.restaurant_name}」，Neon 歷程已保留`);
+  }
+
+  async function handleCreateWorkspace() {
+    if (!user?.id || !restaurantInput.trim()) return;
+    const res = await fetch('/api/somm-jr/workspace', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'create_workspace',
+        userId: user.id,
+        restaurant_name: restaurantInput.trim(),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setStatusMessage(data.error || '建立失敗');
+      return;
+    }
+    setWorkspace(data.activeWorkspace);
+    setRestaurantInput('');
+    setShowSwitchModal(false);
+    setStatusMessage(`已切換至：${data.activeWorkspace.restaurant_name}`);
+    await refreshWorkspaceData(data.activeWorkspace.id);
+  }
+
+  async function handleInvoiceFileChange(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const prepared = await prepareInvoiceUpload(file);
+      setInvoiceUploadMeta(prepared);
+      const origKb = (prepared.originalSize / 1024).toFixed(0);
+      const compKb = (prepared.compressedSize / 1024).toFixed(0);
+      setStatusMessage(`已壓縮（${origKb}KB → ${compKb}KB），請確認入貨數量後寫入 Neon`);
+    } catch (err) {
+      setStatusMessage(err.message || '壓縮失敗');
+    }
+  }
+
+  async function handleConfirmInvoice(e) {
+    e.preventDefault();
+    if (!workspace?.id || !invoiceWineId) {
+      setStatusMessage('請先連接餐廳及揀選酒款');
+      return;
+    }
+    const bottleQty = Math.max(0, Math.round(Number(invoiceBottles || 0)));
+    let receiptUrl = invoiceUploadMeta?.url || null;
+    let receiptKey = invoiceUploadMeta?.key || null;
+
+    if (invoiceUploadMeta?.file) {
+      const fd = new FormData();
+      fd.append('file', invoiceUploadMeta.file, invoiceUploadMeta.file.name || 'invoice.jpg');
+      fd.append('workspaceId', workspace.id);
+      const upRes = await fetch('/api/somm-jr/upload', {
+        method: 'POST',
+        body: fd,
+      });
+      const upData = await upRes.json();
+      if (!upRes.ok) {
+        setStatusMessage(upData.error || 'Cloudflare R2 上載失敗');
+        return;
+      }
+      receiptUrl = upData.url || null;
+      receiptKey = upData.key || null;
+    }
+
+    const res = await fetch('/api/somm-jr/invoices', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        workspaceId: workspace.id,
+        invoiceNumber: invoiceNumber || null,
+        receiptUrl,
+        receiptKey,
+        items: [
+          {
+            wineId: invoiceWineId,
+            casesQty: 0,
+            bottlesPerCase: 1,
+            bottleQty,
+            unitCost: Number(invoiceCost || 0),
+          },
+        ],
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setStatusMessage(data.error || '入貨失敗');
+      return;
+    }
+    setInvoiceNumber('');
+    setInvoiceCost('');
+    setInvoiceUploadMeta(null);
+    setStatusMessage(`發票已入貨（+${bottleQty} 支），庫存已更新`);
+    await refreshWorkspaceData(workspace.id);
+  }
+
+  async function handleRecordSale(e) {
+    e.preventDefault();
+    if (!workspace?.id || !saleWineId) return;
+    const payload =
+      saleMode === 'stocktake'
+        ? { workspaceId: workspace.id, wineId: saleWineId, mode: 'stocktake', countedStock: Math.max(0, Math.round(Number(saleQty))) }
+        : { workspaceId: workspace.id, wineId: saleWineId, mode: 'deduct', bottlesSold: Math.max(0, Math.round(Number(saleQty))) };
+
+    const res = await fetch('/api/somm-jr/sales', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setStatusMessage(data.error || '記錄銷量失敗');
+      return;
+    }
+    setStatusMessage(`已更新庫存：${data.previousStock} → ${data.currentStock}（毛利約 $${data.estimatedGrossProfit}）`);
+    await refreshWorkspaceData(workspace.id);
+  }
+
+  async function handleImportCsv(e) {
+    const file = e.target.files?.[0];
+    if (!file || !workspace?.id) return;
+    const text = await file.text();
+    const rows = parseCsvRows(text);
+    if (rows.length === 0) {
+      setStatusMessage('CSV 冇有效資料列');
+      return;
+    }
+    const res = await fetch('/api/somm-jr/wines', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workspaceId: workspace.id, rows }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setStatusMessage(data.error || '匯入失敗');
+      return;
+    }
+    setStatusMessage(`成功匯入／更新 ${data.importedCount} 款酒`);
+    await refreshWorkspaceData(workspace.id);
+  }
+
+  function handleExportTemplate() {
+    const headers = [
+      '酒名', '年份', '容量', '酒類', '狀態', '入貨價', '餐廳售價',
+      '供應商名稱', 'M.O.Q', '數期', '現有庫存', '安全紅線', '建議補貨量',
+    ];
+    const sample = ['Chablis 1er Cru', '2022', '750', 'White', 'Active', '240', '680', 'Jointek', '6', '30 Days', '4', '3', '6'];
+    const csv = '\uFEFF' + headers.join(',') + '\n' + sample.join(',') + '\n';
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'somm-jr-wines-template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const stockValue = wines.reduce(
+    (sum, w) => sum + Number(w.current_stock || 0) * Number(w.cost_price || 0),
+    0
+  );
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.js
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div className="min-h-screen bg-[#070D1E] text-slate-100 pb-24">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat opacity-35 scale-105"
+        style={{ backgroundImage: "url('/images/wine-evening-bg.jpg')" }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-b from-[#070D1E]/80 via-[#0A1329]/70 to-[#070D1E]/90"
+      />
+
+      <header className="sticky top-0 z-20 bg-[#0A1329]/95 backdrop-blur border-b border-[#1A2B54] px-4 py-3">
+        <div className="max-w-md mx-auto flex items-center justify-between">
+          <div>
+            <h1 className="text-lg font-bold tracking-wide text-[#F0D283]">Somm Jr.</h1>
+            <p className="text-[11px] text-slate-400">{t.subtitle}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLang((prev) => (prev === 'zh' ? 'en' : 'zh'))}
+            className="px-3 py-1 rounded-full text-xs font-semibold border border-[#D4AF37]/50 bg-[#111E3D] text-[#F0D283]"
+          >
+            {lang === 'zh' ? '繁 / EN' : 'EN / 繁'}
+          </button>
+        </div>
+      </header>
+
+      <main className="relative z-10 max-w-md mx-auto px-4 py-4 space-y-3.5">
+        <section className="rounded-2xl bg-gradient-to-br from-[#0E1B38]/95 to-[#162952]/95 border border-[#D4AF37]/40 p-4 shadow-lg">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] uppercase tracking-wider text-slate-300">{t.managing}</p>
+              <p className="text-base font-bold text-[#F0D283] mt-0.5">
+                {workspace?.restaurant_name || '未連接餐廳（請按右掣登記）'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSwitchModal(true)}
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#D4AF37]/15 text-[#F0D283] border border-[#D4AF37]/50"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+              {t.switchBtn}
+            </button>
+          </div>
+          <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-[#253C73] text-center">
+            <div className="rounded-xl bg-[#070D1E]/70 py-2">
+              <p className="text-[10px] text-slate-400">{t.profit}</p>
+              <p className="text-xs font-bold text-[#F0D283] mt-0.5">
+                ${Number(report.summary.totalGrossProfit || 0).toLocaleString()}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[#070D1E]/70 py-2">
+              <p className="text-[10px] text-slate-400">{t.stockValue}</p>
+              <p className="text-xs font-bold text-slate-100 mt-0.5">
+                ${Math.round(stockValue).toLocaleString()}
+              </p>
+            </div>
+            <div className="rounded-xl bg-red-950/60 border border-red-500/30 py-2">
+              <p className="text-[10px] text-red-300">{t.redAlert}</p>
+              <p className="text-xs font-bold text-red-400 mt-0.5">{alerts.redAlertCount}</p>
+            </div>
+          </div>
+        </section>
+
+        {statusMessage && (
+          <div className="rounded-xl bg-[#111E3D]/95 border border-[#D4AF37]/40 px-3.5 py-2.5 text-xs text-[#F0D283]">
+            {loading ? '同步中...' : statusMessage}
+          </div>
+        )}
+
+        <label className="block cursor-pointer rounded-2xl bg-gradient-to-r from-[#132449]/95 to-[#1D3566]/95 border-2 border-[#D4AF37]/70 p-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-base font-bold text-[#F0D283]">{t.scanTitle}</p>
+              <p className="text-xs text-slate-300 mt-0.5">{t.scanDesc}</p>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-[#D4AF37] text-[#070D1E]">
+              OCR
+            </span>
+          </div>
+          <input
+            type="file"
+            accept="image/*,application/pdf"
+            capture="environment"
+            onChange={handleInvoiceFileChange}
+            className="hidden"
+          />
+        </label>
+
+        <form onSubmit={handleConfirmInvoice} className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] p-3.5 space-y-2">
+          <p className="text-xs font-bold text-[#F0D283]">
+            {invoiceUploadMeta ? `已壓縮發票（${(invoiceUploadMeta.compressedSize / 1024).toFixed(0)}KB）` : '快速發票入貨確認'}
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              value={invoiceWineId}
+              onChange={(e) => setInvoiceWineId(e.target.value)}
+              className="rounded-xl bg-[#070D1E] border border-[#253C73] px-2.5 py-2 text-xs"
+            >
+              <option value="">揀選酒款</option>
+              {wines.map((w) => (
+                <option key={w.id} value={w.id}>{w.wine_name} ({w.vintage || 'NV'})</option>
+              ))}
+            </select>
+            <input
+              type="text"
+              value={invoiceNumber}
+              onChange={(e) => setInvoiceNumber(e.target.value)}
+              placeholder="發票號碼"
+              className="rounded-xl bg-[#070D1E] border border-[#253C73] px-2.5 py-2 text-xs"
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+                        <div className="flex items-center rounded-xl bg-[#070D1E] border border-[#253C73] px-2.5">
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={invoiceBottles}
+                onChange={(e) => setInvoiceBottles(e.target.value)}
+                placeholder="入貨支數"
+                className="w-full bg-transparent py-2 text-xs focus:outline-none"
+              />
+              <span className="text-[11px] text-slate-400 shrink-0 ml-1">支</span>
+            </div>
+            <input
+              type="number"
+              value={invoiceCost}
+              onChange={(e) => setInvoiceCost(e.target.value)}
+              placeholder="單支入貨價"
+              className="rounded-xl bg-[#070D1E] border border-[#253C73] px-2.5 py-2 text-xs"
+            />
+          </div>
+          <button
+            type="submit"
+            className="w-full py-2 rounded-xl text-xs font-bold bg-[#D4AF37] text-[#070D1E]"
           >
-            Documentation
-          </a>
-        </div>
+            {t.confirmInvoice}
+          </button>
+        </form>
+
+        <form onSubmit={handleRecordSale} className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] p-3.5 space-y-2">
+          <p className="text-xs font-bold text-slate-100">{t.salesTitle}</p>
+          <div className="grid grid-cols-3 gap-2">
+            <select
+              value={saleWineId}
+              onChange={(e) => setSaleWineId(e.target.value)}
+              className="col-span-2 rounded-xl bg-[#070D1E] border border-[#253C73] px-2.5 py-2 text-xs"
+            >
+              <option value="">揀選酒款</option>
+              {wines.map((w) => (
+                <option key={w.id} value={w.id}>{w.wine_name} (存:{Math.round(Number(w.current_stock || 0))} 支)</option>
+              ))}
+            </select>
+            <select
+              value={saleMode}
+              onChange={(e) => setSaleMode(e.target.value)}
+              className="rounded-xl bg-[#070D1E] border border-[#253C73] px-2 py-2 text-xs"
+            >
+              <option value="deduct">扣銷量</option>
+              <option value="stocktake">盤點反推</option>
+            </select>
+          </div>
+          <div className="flex gap-2">
+            <div className="flex items-center w-28 rounded-xl bg-[#070D1E] border border-[#253C73] px-2.5">
+              <input
+                type="number"
+                step="1"
+                min="0"
+                value={saleQty}
+                onChange={(e) => setSaleQty(e.target.value)}
+                className="w-full bg-transparent py-2 text-xs focus:outline-none"
+              />
+              <span className="text-[11px] text-slate-400 shrink-0 ml-1">支</span>
+            </div>
+            <button
+              type="submit"
+              className="flex-1 py-2 rounded-xl text-xs font-semibold bg-[#132346] border border-[#D4AF37]/50 text-[#F0D283]"
+            >
+              {t.saveSale}
+            </button>
+          </div>
+        </form>
+
+        <section className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] p-4">
+          <p className="text-sm font-bold text-[#F0D283]">{t.excelTitle}</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">{t.excelDesc}</p>
+          <div className="grid grid-cols-2 gap-2.5 mt-3">
+            <label className="py-2 rounded-xl text-xs font-semibold bg-[#132346] border border-[#2A4682] text-slate-100 text-center cursor-pointer">
+              {t.importBtn}
+              <input type="file" accept=".csv,text/csv" onChange={handleImportCsv} className="hidden" />
+            </label>
+            <button
+              type="button"
+              onClick={handleExportTemplate}
+              className="py-2 rounded-xl text-xs font-semibold bg-[#132346] border border-[#D4AF37]/40 text-[#F0D283]"
+            >
+              {t.exportBtn}
+            </button>
+          </div>
+        </section>
+
+        <section className="rounded-2xl bg-red-950/60 border border-red-500/40 p-3.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-red-300">{t.bannerTitle} ({alerts.redAlertCount})</p>
+              <p className="text-[11px] text-slate-200 mt-0.5">
+                {alerts.redAlerts.slice(0, 2).map((a) => `${a.wine_name} (${Math.round(Number(a.current_stock || 0))} 支)`).join(' · ') || t.noData}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActivePanel(activePanel === 'stock' ? 'home' : 'stock')}
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-500/20 text-red-200 border border-red-400/40 shrink-0"
+            >
+              {t.bannerCta}
+            </button>
+          </div>
+          {activePanel === 'stock' && alerts.supplierDrafts.map((d) => (
+            <div key={d.supplier_name} className="rounded-xl bg-[#070D1E]/85 border border-red-500/30 p-2.5 text-[11px] space-y-1.5">
+              <pre className="whitespace-pre-wrap text-slate-200 font-sans">{d.whatsapp_draft}</pre>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(d.whatsapp_draft);
+                  setStatusMessage(`已複製 ${d.supplier_name} 落貨草稿`);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-[#D4AF37] text-[#070D1E] font-semibold"
+              >
+                {t.copyDraft}
+              </button>
+            </div>
+          ))}
+        </section>
+
+        {activePanel === 'report' && (
+          <section className="rounded-2xl bg-[#0D1830]/95 border border-[#D4AF37]/40 p-3.5 space-y-1.5 text-xs">
+            <p className="font-bold text-[#F0D283]">{t.reportTitle}</p>
+            {report.items.length === 0 ? (
+              <p className="text-slate-400">{t.noData}</p>
+            ) : (
+              report.items.slice(0, 8).map((row) => (
+                <div key={row.wine_id} className="flex justify-between border-b border-[#1E3361] py-1">
+                  <span>{row.wine_name}</span>
+                  <span className="text-[#F0D283]">GP ${Number(row.total_gross_profit || 0).toFixed(0)} ({row.gp_percent}%)</span>
+                </div>
+              ))
+            )}
+          </section>
+        )}
       </main>
+
+      <nav className="fixed bottom-0 inset-x-0 z-20 bg-[#0A1329]/95 border-t border-[#1A2B54]">
+        <div className="max-w-md mx-auto grid grid-cols-5 py-2 text-[10px] text-center">
+          <button type="button" onClick={() => setActivePanel('home')} className={activePanel === 'home' ? 'text-[#F0D283] font-bold' : 'text-slate-400'}>
+            {t.navHome}
+          </button>
+          <button type="button" onClick={() => workspace && refreshWorkspaceData(workspace.id)} className="text-slate-400">
+            {t.navInvoice} ({invoices.length})
+          </button>
+          <button type="button" onClick={() => setActivePanel('stock')} className={activePanel === 'stock' ? 'text-[#F0D283] font-bold' : 'text-slate-400'}>
+            {t.navStock}
+          </button>
+          <button type="button" onClick={() => setActivePanel('report')} className={activePanel === 'report' ? 'text-[#F0D283] font-bold' : 'text-slate-400'}>
+            {t.navProfit}
+          </button>
+          <button type="button" onClick={() => setShowSwitchModal(true)} className="text-slate-400">
+            {t.navSwitch}
+          </button>
+        </div>
+      </nav>
+
+      {showSwitchModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center p-4">
+          <form onSubmit={handleRegisterOrLoad} className="w-full max-w-md rounded-2xl bg-[#0D1830] border border-[#D4AF37]/50 p-4 space-y-2.5">
+            <h2 className="text-base font-bold text-[#F0D283]">{t.modalTitle}</h2>
+            <p className="text-xs text-slate-300">{t.modalDesc}</p>
+            <input
+              type="text"
+              value={nameInput}
+              onChange={(e) => setNameInput(e.target.value)}
+              placeholder={t.namePlaceholder}
+              className="w-full rounded-xl bg-[#070D1E] border border-[#253C73] px-3 py-2 text-sm text-slate-100"
+            />
+            <input
+              type="tel"
+              value={phoneInput}
+              onChange={(e) => setPhoneInput(e.target.value)}
+              placeholder={t.phonePlaceholder}
+              className="w-full rounded-xl bg-[#070D1E] border border-[#253C73] px-3 py-2 text-sm text-slate-100"
+            />
+            <input
+              type="text"
+              value={restaurantInput}
+              onChange={(e) => setRestaurantInput(e.target.value)}
+              placeholder={t.newRestaurantPlaceholder}
+              className="w-full rounded-xl bg-[#070D1E] border border-[#253C73] px-3 py-2 text-sm text-slate-100"
+            />
+            <button type="submit" className="w-full py-2 rounded-xl text-xs font-bold bg-[#D4AF37] text-[#070D1E]">
+              {t.registerBtn}
+            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleSoftDeleteCurrent}
+                className="py-2 rounded-xl text-xs font-semibold bg-red-950/70 border border-red-500/40 text-red-200"
+              >
+                {t.leaveBtn}
+              </button>
+              <button
+                type="button"
+                onClick={handleCreateWorkspace}
+                className="py-2 rounded-xl text-xs font-semibold bg-[#132346] border border-[#D4AF37]/50 text-[#F0D283]"
+              >
+                {t.createBtn}
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSwitchModal(false)}
+              className="w-full py-2 rounded-xl text-xs text-slate-400 border border-[#1E3361]"
+            >
+              {t.closeBtn}
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

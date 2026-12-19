@@ -1,0 +1,149 @@
+import { NextResponse } from 'next/server';
+import { dbPool, queryNeon } from '@/lib/neon';
+
+export async function GET(request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const workspaceId = searchParams.get('workspaceId');
+
+    if (!workspaceId) {
+      return NextResponse.json({ error: '缺少 workspaceId' }, { status: 400 });
+    }
+
+    const res = await queryNeon(
+      `SELECT
+         wine_id,
+         workspace_id,
+         restaurant_name,
+         wine_name,
+         vintage,
+         supplier_name,
+         moq,
+         credit_terms,
+         cost_price,
+         menu_price,
+         profit_per_bottle,
+         gp_percent,
+         sold_bottles,
+         total_gross_profit,
+         current_stock,
+         reorder_threshold,
+         is_red_alert,
+         stock_status
+       FROM somm_jr.v_wine_profit_and_alerts
+       WHERE workspace_id = $1
+       ORDER BY total_gross_profit DESC, wine_name ASC`,
+      [workspaceId]
+    );
+
+    const summary = res.rows.reduce(
+      (acc, row) => {
+        acc.totalSoldBottles += Number(row.sold_bottles || 0);
+        acc.totalGrossProfit += Number(row.total_gross_profit || 0);
+        if (row.is_red_alert) acc.redAlertCount += 1;
+        return acc;
+      },
+      { totalSoldBottles: 0, totalGrossProfit: 0, redAlertCount: 0 }
+    );
+
+    return NextResponse.json({ summary, items: res.rows });
+  } catch (err) {
+    console.error('GET /api/somm-jr/sales error:', err);
+    return NextResponse.json({ error: '讀取利潤報表失敗' }, { status: 500 });
+  }
+}
+
+export async function POST(request) {
+  const client = await dbPool.connect();
+  try {
+    const body = await request.json();
+    const {
+      workspaceId,
+      wineId,
+      mode = 'deduct', // 'deduct' 逐支/逐杯扣減 | 'stocktake' 盤點反推
+      bottlesSold,
+      countedStock,
+      note = null,
+    } = body || {};
+
+    if (!workspaceId || !wineId) {
+      return NextResponse.json(
+        { error: '缺少 workspaceId 或 wineId' },
+        { status: 400 }
+      );
+    }
+
+    await client.query('BEGIN');
+    await client.query('SET search_path TO somm_jr, public');
+
+    const wineRes = await client.query(
+      `SELECT id, current_stock, cost_price, menu_price
+       FROM somm_jr.wines
+       WHERE id = $1 AND workspace_id = $2
+       FOR UPDATE`,
+      [wineId, workspaceId]
+    );
+
+    if (wineRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ error: '找不到對應酒款' }, { status: 404 });
+    }
+
+    const wine = wineRes.rows[0];
+    const prevStock = Number(wine.current_stock || 0);
+
+    let soldQty = 0;
+    let nextStock = prevStock;
+    let movementType = 'manual_sale';
+
+    if (mode === 'stocktake') {
+      const actual = Math.max(0, Number(countedStock ?? 0) || 0);
+      soldQty = Math.max(0, Number((prevStock - actual).toFixed(2)));
+      nextStock = actual;
+      movementType = 'stocktake_adjust';
+    } else {
+      soldQty = Math.max(0.01, Number(bottlesSold ?? 0) || 0);
+      nextStock = Math.max(0, Number((prevStock - soldQty).toFixed(2)));
+      movementType = 'manual_sale';
+    }
+
+    await client.query(
+      `UPDATE somm_jr.wines
+       SET current_stock = $1
+       WHERE id = $2 AND workspace_id = $3`,
+      [nextStock, wineId, workspaceId]
+    );
+
+    await client.query(
+      `INSERT INTO somm_jr.stock_movements
+         (workspace_id, wine_id, movement_type, qty_delta, unit_cost_snapshot, unit_price_snapshot, note)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        workspaceId,
+        wineId,
+        movementType,
+        -soldQty,
+        wine.cost_price,
+        wine.menu_price,
+        note || (mode === 'stocktake' ? '盤點反推銷量' : '手動輸入銷量'),
+      ]
+    );
+
+    await client.query('COMMIT');
+
+    const unitProfit = Number(wine.menu_price || 0) - Number(wine.cost_price || 0);
+    return NextResponse.json({
+      success: true,
+      previousStock: prevStock,
+      currentStock: nextStock,
+      soldQty,
+      estimatedGrossProfit: Number((soldQty * unitProfit).toFixed(2)),
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('POST /api/somm-jr/sales error:', err);
+    return NextResponse.json({ error: '記錄銷量失敗' }, { status: 500 });
+  } finally {
+    client.release();
+  }
+}
