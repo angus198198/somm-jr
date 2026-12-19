@@ -40,7 +40,7 @@ async function callOpenRouter({ apiKey, model, prompt, dataUrl }) {
       model,
       temperature: 0.1,
       max_tokens: 2048,
-      reasoning: { effort: 'none' },
+      reasoning: { effort: 'low' },
       response_format: { type: 'json_object' },
       messages: [
         {
