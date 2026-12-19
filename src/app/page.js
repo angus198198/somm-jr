@@ -309,9 +309,65 @@ export default function SommJrPage() {
       setInvoiceUploadMeta(prepared);
       const origKb = (prepared.originalSize / 1024).toFixed(0);
       const compKb = (prepared.compressedSize / 1024).toFixed(0);
-      setStatusMessage(`已壓縮（${origKb}KB → ${compKb}KB），請確認入貨數量後寫入 Neon`);
+      setStatusMessage(`已壓縮 (${origKb}KB → ${compKb}KB)，AI OCR 辨識發票中...`);
+
+      const ocrFile = prepared.file || prepared.blob || file;
+      const fd = new FormData();
+      fd.append('file', ocrFile, ocrFile.name || file.name || 'invoice.jpg');
+
+      const ocrRes = await fetch('/api/somm-jr/ocr', {
+        method: 'POST',
+        body: fd,
+      });
+      const ocrData = await ocrRes.json();
+
+      if (!ocrRes.ok || !ocrData.ok) {
+        setStatusMessage(
+          `已壓縮 (${origKb}KB → ${compKb}KB)，OCR 未能辨識（${ocrData.error || '請手動確認'}）`
+        );
+        return;
+      }
+
+      if (ocrData.invoice_number) {
+        setInvoiceNumber(String(ocrData.invoice_number));
+      }
+
+      const firstItem = Array.isArray(ocrData.items) ? ocrData.items[0] : null;
+      if (!firstItem) {
+        setStatusMessage(
+          `已壓縮 (${origKb}KB → ${compKb}KB)，OCR 未讀到酒款明細，請手動揀選`
+        );
+        return;
+      }
+
+      if (firstItem.bottle_qty) setInvoiceBottles(String(firstItem.bottle_qty));
+      if (firstItem.unit_cost > 0) setInvoiceCost(String(firstItem.unit_cost));
+
+      const targetName = String(firstItem.wine_name || '').trim().toLowerCase();
+      const matched = wines.find((w) => {
+        const wName = String(w.wine_name || '').trim().toLowerCase();
+        return wName && targetName && (wName.includes(targetName) || targetName.includes(wName));
+      });
+
+      const extraCount = ocrData.items.length > 1 ? `（另偵測到 ${ocrData.items.length - 1} 款）` : '';
+
+      if (matched) {
+        setInvoiceWineId(String(matched.id));
+        setShowAddWine(false);
+        setStatusMessage(
+          `OCR 已自動配對：${matched.wine_name} × ${firstItem.bottle_qty} 支${extraCount}`
+        );
+      } else {
+        setNewWineName(firstItem.wine_name || '');
+        setNewWineVintage(firstItem.vintage || 'NV');
+        setNewWineCost(firstItem.unit_cost > 0 ? String(firstItem.unit_cost) : '');
+        setShowAddWine(true);
+        setStatusMessage(
+          `OCR 偵測到新酒款：${firstItem.wine_name}，請確認並按「加入並選中」${extraCount}`
+        );
+      }
     } catch (err) {
-      setStatusMessage(err.message || '壓縮失敗');
+      setStatusMessage(err.message || '壓縮或 OCR 失敗');
     }
   }
 
