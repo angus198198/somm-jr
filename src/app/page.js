@@ -138,6 +138,7 @@ export default function SommJrPage() {
   const [invoiceBottles, setInvoiceBottles] = useState('6');
   const [invoiceCost, setInvoiceCost] = useState('');
   const [invoiceUploadMeta, setInvoiceUploadMeta] = useState(null);
+  const [ocrItems, setOcrItems] = useState([]);
   const [showAddWine, setShowAddWine] = useState(false);
   const [newWineName, setNewWineName] = useState('');
   const [newWineVintage, setNewWineVintage] = useState('');
@@ -332,39 +333,56 @@ export default function SommJrPage() {
         setInvoiceNumber(String(ocrData.invoice_number));
       }
 
-      const firstItem = Array.isArray(ocrData.items) ? ocrData.items[0] : null;
-      if (!firstItem) {
+      const rawItems = Array.isArray(ocrData.items) ? ocrData.items : [];
+      if (rawItems.length === 0) {
+        setOcrItems([]);
         setStatusMessage(
           `已壓縮 (${origKb}KB → ${compKb}KB)，OCR 未讀到酒款明細，請手動揀選`
         );
         return;
       }
 
+      const mappedItems = rawItems.map((it, idx) => {
+        const targetName = String(it.wine_name || '').trim().toLowerCase();
+        const found = wines.find((w) => {
+          const wName = String(w.wine_name || '').trim().toLowerCase();
+          return wName && targetName && (wName.includes(targetName) || targetName.includes(wName));
+        });
+        return {
+          _key: `${idx}-${Date.now()}`,
+          checked: true,
+          wine_name: String(it.wine_name || '').trim(),
+          vintage: String(it.vintage || 'NV').trim() || 'NV',
+          bottle_qty: Math.max(1, Math.round(Number(it.bottle_qty || 1))),
+          unit_cost: Math.max(0, Number(it.unit_cost || 0)),
+          matchedWineId: found ? String(found.id) : '',
+        };
+      });
+
+      setOcrItems(mappedItems);
+      const firstItem = mappedItems[0];
       if (firstItem.bottle_qty) setInvoiceBottles(String(firstItem.bottle_qty));
       if (firstItem.unit_cost > 0) setInvoiceCost(String(firstItem.unit_cost));
 
-      const targetName = String(firstItem.wine_name || '').trim().toLowerCase();
-      const matched = wines.find((w) => {
-        const wName = String(w.wine_name || '').trim().toLowerCase();
-        return wName && targetName && (wName.includes(targetName) || targetName.includes(wName));
-      });
-
-      const extraCount = ocrData.items.length > 1 ? `（另偵測到 ${ocrData.items.length - 1} 款）` : '';
-
-      if (matched) {
-        setInvoiceWineId(String(matched.id));
+      if (firstItem.matchedWineId) {
+        setInvoiceWineId(firstItem.matchedWineId);
         setShowAddWine(false);
-        setStatusMessage(
-          `OCR 已自動配對：${matched.wine_name} × ${firstItem.bottle_qty} 支${extraCount}`
-        );
-      } else {
+      } else if (mappedItems.length === 1) {
         setNewWineName(firstItem.wine_name || '');
         setNewWineVintage(firstItem.vintage || 'NV');
         setNewWineCost(firstItem.unit_cost > 0 ? String(firstItem.unit_cost) : '');
         setShowAddWine(true);
+      }
+
+      const newCount = mappedItems.filter((x) => !x.matchedWineId).length;
+      if (mappedItems.length > 1) {
         setStatusMessage(
-          `OCR 偵測到新酒款：${firstItem.wine_name}，請確認並按「加入並選中」${extraCount}`
+          `OCR 已讀到 ${mappedItems.length} 款酒（${mappedItems.length - newCount} 款已配對、${newCount} 款將自動新增），確認後按「確認發票入貨」`
         );
+      } else if (firstItem.matchedWineId) {
+        setStatusMessage(`OCR 已自動配對：${firstItem.wine_name} × ${firstItem.bottle_qty} 支`);
+      } else {
+        setStatusMessage(`OCR 偵測到新酒款：${firstItem.wine_name}，按「確認發票入貨」即可自動新增並入貨`);
       }
     } catch (err) {
       setStatusMessage(err.message || '壓縮或 OCR 失敗');
@@ -631,6 +649,83 @@ export default function SommJrPage() {
         </label>
 
         <form onSubmit={handleConfirmInvoice} className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] p-3.5 space-y-2">
+          {ocrItems.length > 1 && (
+            <div className="rounded-xl bg-[#070D1E]/90 border border-[#D4AF37]/40 p-2.5 space-y-2">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-bold text-[#F0D283]">
+                  OCR 多款清單（已選 {ocrItems.filter((x) => x.checked).length} / {ocrItems.length} 款）
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOcrItems([])}
+                  className="text-slate-400 hover:text-slate-200"
+                >
+                  清除清單
+                </button>
+              </div>
+              <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
+                {ocrItems.map((it, idx) => (
+                  <div
+                    key={it._key}
+                    className="rounded-lg bg-[#0D1830] border border-[#253C73] p-2 space-y-1"
+                  >
+                    <label className="flex items-start gap-2 text-xs cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={it.checked}
+                        onChange={(e) => {
+                          const next = [...ocrItems];
+                          next[idx] = { ...next[idx], checked: e.target.checked };
+                          setOcrItems(next);
+                        }}
+                        className="mt-0.5 accent-[#D4AF37]"
+                      />
+                      <span className="flex-1 text-slate-100 leading-snug">
+                        <span className="font-semibold">{it.wine_name}</span>{' '}
+                        <span className="text-slate-400">({it.vintage})</span>
+                      </span>
+                      <span
+                        className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                          it.matchedWineId
+                            ? 'bg-emerald-950 text-emerald-300 border border-emerald-500/40'
+                            : 'bg-amber-950 text-amber-300 border border-amber-500/40'
+                        }`}
+                      >
+                        {it.matchedWineId ? '已配對' : '自動新增'}
+                      </span>
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5 pl-5">
+                      <input
+                        type="number"
+                        min="1"
+                        value={it.bottle_qty}
+                        onChange={(e) => {
+                          const next = [...ocrItems];
+                          next[idx] = { ...next[idx], bottle_qty: Math.max(1, Number(e.target.value || 1)) };
+                          setOcrItems(next);
+                        }}
+                        placeholder="支數"
+                        className="rounded-md bg-[#070D1E] border border-[#253C73] px-2 py-1 text-[11px]"
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={it.unit_cost}
+                        onChange={(e) => {
+                          const next = [...ocrItems];
+                          next[idx] = { ...next[idx], unit_cost: Math.max(0, Number(e.target.value || 0)) };
+                          setOcrItems(next);
+                        }}
+                        placeholder="單支價"
+                        className="rounded-md bg-[#070D1E] border border-[#253C73] px-2 py-1 text-[11px]"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-bold text-[#F0D283]">
               {invoiceUploadMeta ? `已壓縮發票（${(invoiceUploadMeta.compressedSize / 1024).toFixed(0)}KB）` : '快速發票入貨確認'}
