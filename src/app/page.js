@@ -33,13 +33,13 @@ const COPY = {
     navProfit: '利潤報表',
     navSwitch: '轉工',
     modalTitle: '註冊 / 轉餐廳 / 重新設定',
-    modalDesc: '離開現有餐廳會作軟刪除（表面移除），Neon 後台完整保留歷程。',
+    modalDesc: '輸入新餐廳名稱即可切換至新工作區。',
     phonePlaceholder: '電話（例如：91234567）',
     namePlaceholder: '姓名（例如：Angus）',
     newRestaurantPlaceholder: '餐廳名稱（例如：Central Bistro）',
     registerBtn: '登記 / 載入',
     leaveBtn: '軟刪除現有餐廳',
-    createBtn: '建立新餐廳戶口',
+    createBtn: '轉新餐廳',
     closeBtn: '關閉',
     confirmInvoice: '確認發票入貨（+庫存）',
     saveSale: '記錄銷量',
@@ -75,13 +75,13 @@ const COPY = {
     navProfit: 'Profit',
     navSwitch: 'Switch',
     modalTitle: 'Register / Switch Restaurant',
-    modalDesc: 'Leaving soft-deletes the UI view while preserving full history in Neon.',
+    modalDesc: 'Enter a new restaurant name to switch workspaces.',
     phonePlaceholder: 'Phone (e.g. 91234567)',
     namePlaceholder: 'Name (e.g. Angus)',
     newRestaurantPlaceholder: 'Restaurant name (e.g. Central Bistro)',
     registerBtn: 'Register / Load',
     leaveBtn: 'Soft-Delete Current',
-    createBtn: 'Create Workspace',
+    createBtn: 'Switch to New',
     closeBtn: 'Close',
     confirmInvoice: 'Confirm Stock-In',
     saveSale: 'Record Sale',
@@ -138,6 +138,10 @@ export default function SommJrPage() {
   const [invoiceBottles, setInvoiceBottles] = useState('6');
   const [invoiceCost, setInvoiceCost] = useState('');
   const [invoiceUploadMeta, setInvoiceUploadMeta] = useState(null);
+  const [showAddWine, setShowAddWine] = useState(false);
+  const [newWineName, setNewWineName] = useState('');
+  const [newWineVintage, setNewWineVintage] = useState('');
+  const [newWineCost, setNewWineCost] = useState('');
 
   const [saleWineId, setSaleWineId] = useState('');
   const [saleMode, setSaleMode] = useState('deduct');
@@ -258,22 +262,39 @@ export default function SommJrPage() {
   }
 
   async function handleCreateWorkspace() {
-    if (!user?.id || !restaurantInput.trim()) return;
+    if (!user?.id || !restaurantInput.trim()) {
+      setStatusMessage('請先輸入新餐廳名稱');
+      return;
+    }
+    const newName = restaurantInput.trim();
+    if (workspace?.id) {
+      await fetch('/api/somm-jr/workspace', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'leave',
+          userId: user.id,
+          workspaceId: workspace.id,
+        }),
+      });
+    }
     const res = await fetch('/api/somm-jr/workspace', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         action: 'create_workspace',
         userId: user.id,
-        restaurant_name: restaurantInput.trim(),
+        restaurant_name: newName,
       }),
     });
     const data = await res.json();
     if (!res.ok) {
-      setStatusMessage(data.error || '建立失敗');
+      setStatusMessage(data.error || '切換失敗');
       return;
     }
     setWorkspace(data.activeWorkspace);
+    setWines([]);
+    setInvoices([]);
     setRestaurantInput('');
     setShowSwitchModal(false);
     setStatusMessage(`已切換至：${data.activeWorkspace.restaurant_name}`);
@@ -292,6 +313,51 @@ export default function SommJrPage() {
     } catch (err) {
       setStatusMessage(err.message || '壓縮失敗');
     }
+  }
+
+    async function handleQuickAddWine() {
+    if (!workspace?.id || !newWineName.trim()) {
+      setStatusMessage('請先連接餐廳並輸入新酒名稱');
+      return;
+    }
+    const costVal = Number(newWineCost || 0);
+    const res = await fetch('/api/somm-jr/wines', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        workspaceId: workspace.id,
+        rows: [
+          {
+            '酒名': newWineName.trim(),
+            '年份': newWineVintage.trim() || 'NV',
+            '入貨價': costVal,
+            '現有庫存': 0,
+          },
+        ],
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setStatusMessage(data.error || '新增酒款失敗');
+      return;
+    }
+    const refreshed = await fetch(`/api/somm-jr/wines?workspaceId=${encodeURIComponent(workspace.id)}`);
+    if (refreshed.ok) {
+      const d = await refreshed.json();
+      const list = d.wines || [];
+      setWines(list);
+      const matched = list.find((w) => w.wine_name === newWineName.trim());
+      if (matched) {
+        setInvoiceWineId(String(matched.id));
+        setSaleWineId(String(matched.id));
+      }
+    }
+    if (costVal > 0) setInvoiceCost(String(costVal));
+    setNewWineName('');
+    setNewWineVintage('');
+    setNewWineCost('');
+    setShowAddWine(false);
+    setStatusMessage(`已新增酒款：${newWineName.trim()}`);
   }
 
   async function handleConfirmInvoice(e) {
@@ -509,9 +575,55 @@ export default function SommJrPage() {
         </label>
 
         <form onSubmit={handleConfirmInvoice} className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] p-3.5 space-y-2">
-          <p className="text-xs font-bold text-[#F0D283]">
-            {invoiceUploadMeta ? `已壓縮發票（${(invoiceUploadMeta.compressedSize / 1024).toFixed(0)}KB）` : '快速發票入貨確認'}
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold text-[#F0D283]">
+              {invoiceUploadMeta ? `已壓縮發票（${(invoiceUploadMeta.compressedSize / 1024).toFixed(0)}KB）` : '快速發票入貨確認'}
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowAddWine((prev) => !prev)}
+              className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#132346] border border-[#D4AF37]/50 text-[#F0D283]"
+            >
+              {showAddWine ? '收起' : '+ 新增酒款'}
+            </button>
+          </div>
+          {showAddWine && (
+            <div className="rounded-xl bg-[#070D1E]/90 border border-[#D4AF37]/40 p-2.5 space-y-2">
+              <div className="grid grid-cols-3 gap-1.5">
+                <input
+                  type="text"
+                  value={newWineName}
+                  onChange={(e) => setNewWineName(e.target.value)}
+                  placeholder="新酒名稱"
+                  className="col-span-2 rounded-lg bg-[#0D1830] border border-[#253C73] px-2 py-1.5 text-xs"
+                />
+                <input
+                  type="text"
+                  value={newWineVintage}
+                  onChange={(e) => setNewWineVintage(e.target.value)}
+                  placeholder="年份"
+                  className="rounded-lg bg-[#0D1830] border border-[#253C73] px-2 py-1.5 text-xs"
+                />
+              </div>
+              <div className="flex gap-1.5">
+                <input
+                  type="number"
+                  min="0"
+                  value={newWineCost}
+                  onChange={(e) => setNewWineCost(e.target.value)}
+                  placeholder="入貨價 ($)"
+                  className="w-28 rounded-lg bg-[#0D1830] border border-[#253C73] px-2 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={handleQuickAddWine}
+                  className="flex-1 py-1.5 rounded-lg text-xs font-bold bg-[#D4AF37] text-[#070D1E]"
+                >
+                  加入並選中
+                </button>
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <select
               value={invoiceWineId}
@@ -718,22 +830,13 @@ export default function SommJrPage() {
             <button type="submit" className="w-full py-2 rounded-xl text-xs font-bold bg-[#D4AF37] text-[#070D1E]">
               {t.registerBtn}
             </button>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={handleSoftDeleteCurrent}
-                className="py-2 rounded-xl text-xs font-semibold bg-red-950/70 border border-red-500/40 text-red-200"
-              >
-                {t.leaveBtn}
-              </button>
-              <button
-                type="button"
-                onClick={handleCreateWorkspace}
-                className="py-2 rounded-xl text-xs font-semibold bg-[#132346] border border-[#D4AF37]/50 text-[#F0D283]"
-              >
-                {t.createBtn}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleCreateWorkspace}
+              className="w-full py-2 rounded-xl text-xs font-semibold bg-[#132346] border border-[#D4AF37]/50 text-[#F0D283]"
+            >
+              {t.createBtn}
+            </button>
             <button
               type="button"
               onClick={() => setShowSwitchModal(false)}
