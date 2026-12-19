@@ -104,8 +104,37 @@ export default function AuthSwitchModal({
   if (!open) return null;
 
   async function handleOAuthSignIn(providerId) {
-    // 直接導向 Auth.js CSRF + Sign In 頁面，確保 Next.js 16 兼容
-    window.location.href = `/api/auth/signin/${providerId}?callbackUrl=${encodeURIComponent('/')}`;
+    try {
+      setLoading(true);
+      setErrorMsg('');
+      const csrfRes = await fetch('/api/auth/csrf');
+      const csrfData = await csrfRes.json();
+      if (!csrfData?.csrfToken) {
+        throw new Error('無法取得登入驗證 token');
+      }
+
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = `/api/auth/signin/${providerId}`;
+
+      const csrfInput = document.createElement('input');
+      csrfInput.type = 'hidden';
+      csrfInput.name = 'csrfToken';
+      csrfInput.value = csrfData.csrfToken;
+      form.appendChild(csrfInput);
+
+      const cbInput = document.createElement('input');
+      cbInput.type = 'hidden';
+      cbInput.name = 'callbackUrl';
+      cbInput.value = window.location.origin + '/';
+      form.appendChild(cbInput);
+
+      document.body.appendChild(form);
+      form.submit();
+    } catch (err) {
+      setErrorMsg(err.message || '啟動登入失敗，請稍後再試');
+      setLoading(false);
+    }
   }
 
   async function handleOnboardSubmit(e) {
