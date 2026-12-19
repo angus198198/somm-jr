@@ -41,11 +41,7 @@ const COPY = {
     leaveBtn: '軟刪除現有餐廳',
     createBtn: '轉新餐廳',
     closeBtn: '關閉',
-    confirmInvoice: '{loading
-              ? '上傳中...'
-              : ocrItems.filter((x) => x.checked && x.wine_name).length > 1
-                ? `確認發票入貨（共 ${ocrItems.filter((x) => x.checked && x.wine_name).length} 款）`
-                : '確認發票入貨（+庫存）'}',
+    confirmInvoice: '確認發票入貨（+庫存）',
     saveSale: '記錄銷量',
     copyDraft: '複製 WhatsApp 草稿',
     noData: '暫無資料',
@@ -914,7 +910,11 @@ export default function SommJrPage() {
             type="submit"
             className="w-full py-2 rounded-xl text-xs font-bold bg-[#D4AF37] text-[#070D1E]"
           >
-            {t.confirmInvoice}
+            {loading
+              ? '上傳中...'
+              : ocrItems.filter((x) => x.checked && x.wine_name).length > 1
+                ? `確認發票入貨（共 ${ocrItems.filter((x) => x.checked && x.wine_name).length} 款）`
+                : t.confirmInvoice}
           </button>
         </form>
 
