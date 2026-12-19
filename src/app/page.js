@@ -41,7 +41,11 @@ const COPY = {
     leaveBtn: '軟刪除現有餐廳',
     createBtn: '轉新餐廳',
     closeBtn: '關閉',
-    confirmInvoice: '確認發票入貨（+庫存）',
+    confirmInvoice: '{loading
+              ? '上傳中...'
+              : ocrItems.filter((x) => x.checked && x.wine_name).length > 1
+                ? `確認發票入貨（共 ${ocrItems.filter((x) => x.checked && x.wine_name).length} 款）`
+                : '確認發票入貨（+庫存）'}',
     saveSale: '記錄銷量',
     copyDraft: '複製 WhatsApp 草稿',
     noData: '暫無資料',
@@ -450,6 +454,7 @@ export default function SommJrPage() {
     }
 
     setLoading(true);
+    setStatusMessage('上傳中...');
     try {
       let receiptUrl = invoiceUploadMeta?.url || null;
       let receiptKey = invoiceUploadMeta?.key || null;
@@ -715,7 +720,7 @@ export default function SommJrPage() {
 
         {statusMessage && (
           <div className="rounded-xl bg-[#111E3D]/95 border border-[#D4AF37]/40 px-3.5 py-2.5 text-xs text-[#F0D283]">
-            {loading ? '同步中...' : statusMessage}
+            {loading ? (statusMessage || '上傳中...') : statusMessage}
           </div>
         )}
 
@@ -820,6 +825,7 @@ export default function SommJrPage() {
             <p className="text-xs font-bold text-[#F0D283]">
               {invoiceUploadMeta ? `已壓縮發票（${(invoiceUploadMeta.compressedSize / 1024).toFixed(0)}KB）` : '快速發票入貨確認'}
             </p>
+            {ocrItems.length <= 1 && (
             <button
               type="button"
               onClick={() => setShowAddWine((prev) => !prev)}
@@ -827,8 +833,9 @@ export default function SommJrPage() {
             >
               {showAddWine ? '收起' : '+ 新增酒款'}
             </button>
+          )}
           </div>
-          {showAddWine && (
+          {ocrItems.length <= 1 && showAddWine && (
             <div className="rounded-xl bg-[#070D1E]/90 border border-[#D4AF37]/40 p-2.5 space-y-2">
               <div className="grid grid-cols-3 gap-1.5">
                 <input
