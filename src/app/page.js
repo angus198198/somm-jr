@@ -894,6 +894,25 @@ export default function SommJrPage() {
               placeholder="發票號碼"
               className="rounded-xl bg-[#070D1E] border border-[#253C73] px-2.5 py-2 text-xs"
             />
+          <input
+            type="text"
+            list="known-suppliers"
+            value={supplierName}
+            onChange={(e) => setSupplierName(e.target.value)}
+            placeholder="供應商（OCR 預填，可更改）"
+            className="rounded-xl bg-[#070D1E] border border-[#253C73] px-2.5 py-2 text-xs"
+          />
+          <datalist id="known-suppliers">
+            {Array.from(
+              new Set([
+                ...wines.map((w) => w.supplier_name),
+                ...invoices.map((i) => i.supplier_name),
+                ...report.items.map((r) => r.supplier_name),
+              ].filter((n) => n && n !== '未指定供應商'))
+            ).map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
                         <div className="flex items-center rounded-xl bg-[#070D1E] border border-[#253C73] px-2.5">
               <input
                 type="number"
