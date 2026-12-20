@@ -2538,6 +2538,20 @@ export default function SommJrPage() {
                           <div className="col-span-2 text-right">
                             <p className="text-[11px] font-bold text-[#F0D283]">{Number(inv.total_bottles || 0)} 支</p>
                             <p className="text-[9px] text-slate-400">{Number(inv.item_count || 0)} 款</p>
+                            {inv.is_stocked ? (
+                              <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-[9px] font-semibold text-emerald-300">
+                                已入庫
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={receivingInvoiceId === inv.id}
+                                onClick={() => handleReceiveInvoice(inv)}
+                                className="mt-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-[9px] font-semibold text-amber-200 hover:bg-amber-500/30 disabled:opacity-50"
+                              >
+                                {receivingInvoiceId === inv.id ? '入庫中...' : '一鍵入庫'}
+                              </button>
+                            )}
                           </div>
                           <div className="col-span-2 text-right">
                             {inv.receipt_image_url ? (
