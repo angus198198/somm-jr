@@ -1267,11 +1267,16 @@ export default function SommJrPage() {
             <span className="leading-none">{t.navHome}</span>
           </button>
 
-          <button
+                    <button
             type="button"
-            onClick={() => workspace && refreshWorkspaceData(workspace.id)}
-            className="relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-slate-400 hover:text-slate-200 transition"
+            onClick={() => setActivePanel('invoices')}
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition ${
+              activePanel === 'invoices' ? 'text-[#F0D283] font-bold bg-[#D4AF37]/10' : 'text-slate-400 hover:text-slate-200'
+            }`}
           >
+            {activePanel === 'invoices' && (
+              <span className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-full bg-[#D4AF37]" />
+            )}
             <div className="relative">
               <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M6 2h9l5 5v15l-3-2-2 2-3-2-3 2-3-2V2z" />
