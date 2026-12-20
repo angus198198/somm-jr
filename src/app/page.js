@@ -1040,6 +1040,17 @@ export default function SommJrPage() {
       </header>
 
       <main className="relative z-10 max-w-md mx-auto px-4 py-4 space-y-3.5">
+      {loading && wines.length === 0 && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#070D1E]/90 backdrop-blur-sm">
+          <div className="relative h-14 w-14">
+            <div className="absolute inset-0 rounded-full border-4 border-[#D4AF37]/20" />
+            <div className="absolute inset-0 rounded-full border-4 border-transparent border-t-[#D4AF37] border-r-[#F0D283] animate-spin" />
+          </div>
+          <p className="mt-4 text-sm font-semibold tracking-wide text-[#F0D283]">
+            載入酒單數據中...
+          </p>
+        </div>
+      )}
         <section className="rounded-2xl bg-gradient-to-br from-[#0E1B38]/95 to-[#162952]/95 border border-[#D4AF37]/40 p-4 shadow-lg">
           <div className="flex items-center justify-between gap-2">
             <div>
