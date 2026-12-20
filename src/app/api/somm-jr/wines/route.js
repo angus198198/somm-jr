@@ -70,7 +70,7 @@ export async function GET(request) {
          FROM somm_jr.suppliers
          WHERE workspace_id = $1
          ORDER BY supplier_name ASC`,
-        [workspaceId, !archivedOnly]
+        [workspaceId]
       ),
     ]);
 
