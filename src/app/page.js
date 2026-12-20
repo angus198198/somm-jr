@@ -1859,38 +1859,85 @@ export default function SommJrPage() {
                         </div>
                       </div>
 
-                      <div className="flex items-end gap-2.5 h-40 pt-4 px-1 border-b border-[#1E3361]">
-                        {monthlyList.map((m) => {
-                          const profitNum = Number(m.profit || 0);
-                          const barPct = profitNum > 0 ? Math.max(8, Math.round((profitNum / maxProfit) * 100)) : 4;
-                          const isSelected = activeMonth === 'all' || activeMonth === m.month;
-                          return (
-                            <button
-                              type="button"
-                              key={m.month}
-                              onClick={() => setSelectedProfitMonth(activeMonth === m.month ? 'all' : m.month)}
-                              className={`flex-1 flex flex-col items-center justify-end gap-1 min-w-0 transition-opacity ${
-                                isSelected ? 'opacity-100' : 'opacity-35 hover:opacity-70'
-                              }`}
-                              title={`按此篩選 ${m.month}`}
-                            >
-                              <span className={`text-[9px] font-bold tabular-nums ${profitNum < 0 ? 'text-red-400' : 'text-[#F0D283]'}`}>
-                                ${Math.round(profitNum).toLocaleString()}
-                              </span>
-                              <div
-                                className={`w-full max-w-[36px] rounded-t-md transition-all ${
-                                  profitNum < 0
-                                    ? 'bg-red-500/80'
-                                    : activeMonth === m.month
-                                      ? 'bg-gradient-to-t from-emerald-600 to-emerald-300 ring-1 ring-emerald-200'
-                                      : 'bg-gradient-to-t from-[#B88F28] to-[#F0D283]'
-                                }`}
-                                style={{ height: `${barPct}%` }}
-                              />
-                              <span className="text-[9px] text-slate-400 pb-1">{String(m.month).slice(5)}月</span>
-                            </button>
-                          );
-                        })}
+                      <div className="space-y-3 pt-1">
+                        <div className="flex items-center justify-between text-[10px] text-slate-400">
+                          <div className="flex items-center gap-3">
+                            <span className="inline-flex items-center gap-1">
+                              <span className="w-2.5 h-2 rounded-sm bg-sky-500/35 border border-sky-400/50" />
+                              營業額
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <span className="w-2.5 h-2 rounded-sm bg-gradient-to-r from-[#B88F28] to-[#F0D283]" />
+                              毛利
+                            </span>
+                          </div>
+                          <span>按月份條篩選</span>
+                        </div>
+
+                        <div className="space-y-2.5">
+                          {(() => {
+                            const maxScale = Math.max(
+                              1,
+                              ...monthlyList.map((item) => Math.max(0, Number(item.revenue || 0), Number(item.profit || 0)))
+                            );
+                            return monthlyList.map((m) => {
+                              const revNum = Math.max(0, Number(m.revenue || 0));
+                              const profNum = Number(m.profit || 0);
+                              const marginPct = revNum > 0 ? ((profNum / revNum) * 100).toFixed(1) : '0.0';
+                              const revWidth = revNum > 0 ? Math.max(6, Math.round((revNum / maxScale) * 100)) : 0;
+                              const profWidth = profNum > 0 ? Math.max(4, Math.round((profNum / maxScale) * 100)) : 0;
+                              const isSelected = activeMonth === 'all' || activeMonth === m.month;
+
+                              return (
+                                <button
+                                  type="button"
+                                  key={m.month}
+                                  onClick={() => setSelectedProfitMonth(activeMonth === m.month ? 'all' : m.month)}
+                                  className={`w-full text-left rounded-xl p-2.5 border transition ${
+                                    activeMonth === m.month
+                                      ? 'bg-[#142347]/80 border-emerald-400/60'
+                                      : 'bg-[#070D1E]/75 border-[#1E3361] hover:border-[#2A4682]'
+                                  } ${isSelected ? 'opacity-100' : 'opacity-40'}`}
+                                >
+                                  <div className="flex items-center justify-between gap-2 text-[11px] mb-1.5">
+                                    <span className="font-bold text-slate-100">
+                                      {m.month}
+                                      <span className="ml-1.5 text-[10px] font-normal text-slate-400">
+                                        售 {Math.round(Number(m.bottlesSold || 0))} 支
+                                      </span>
+                                    </span>
+                                    <span className="tabular-nums font-semibold text-emerald-300">
+                                      利 HK${Math.round(profNum).toLocaleString()}
+                                      <span className="ml-1 text-[10px] text-slate-400">({marginPct}%)</span>
+                                    </span>
+                                  </div>
+
+                                  <div className="relative h-5 w-full rounded-md bg-[#0D1830] border border-[#1E3361]/80 overflow-hidden">
+                                    {/* 營業額底條 */}
+                                    <div
+                                      className="absolute inset-y-0 left-0 bg-sky-500/30 border-r border-sky-400/40 transition-all duration-300"
+                                      style={{ width: `${revWidth}%` }}
+                                    />
+                                    {/* 毛利前景條 */}
+                                    <div
+                                      className={`absolute inset-y-0 left-0 transition-all duration-300 ${
+                                        profNum < 0
+                                          ? 'bg-red-500/80'
+                                          : activeMonth === m.month
+                                            ? 'bg-gradient-to-r from-emerald-600 to-emerald-300'
+                                            : 'bg-gradient-to-r from-[#B88F28] to-[#F0D283]'
+                                      }`}
+                                      style={{ width: `${profWidth}%` }}
+                                    />
+                                    <span className="relative z-10 flex items-center justify-end h-full px-2 text-[10px] font-semibold text-slate-100/90 tabular-nums">
+                                      營 HK${Math.round(revNum).toLocaleString()}
+                                    </span>
+                                  </div>
+                                </button>
+                              );
+                            });
+                          })()}
+                        </div>
                       </div>
 
                       <div className="divide-y divide-[#1E3361]/80 text-[11px]">
