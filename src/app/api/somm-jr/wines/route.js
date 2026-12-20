@@ -27,6 +27,7 @@ export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
     const workspaceId = searchParams.get('workspaceId');
+    const archivedOnly = searchParams.get('archived') === '1';
 
     if (!workspaceId) {
       return NextResponse.json({ error: '缺少 workspaceId' }, { status: 400 });
@@ -60,16 +61,16 @@ export async function GET(request) {
            w.updated_at
          FROM somm_jr.wines w
          LEFT JOIN somm_jr.suppliers s ON s.id = w.supplier_id
-         WHERE w.workspace_id = $1 AND w.is_active = TRUE
+         WHERE w.workspace_id = $1 AND w.is_active = $2
          ORDER BY (w.current_stock <= w.reorder_threshold) DESC, w.wine_name ASC`,
-        [workspaceId]
+        [workspaceId, !archivedOnly]
       ),
       queryNeon(
         `SELECT id, supplier_name, default_moq, default_credit_terms, contact_whatsapp
          FROM somm_jr.suppliers
          WHERE workspace_id = $1
          ORDER BY supplier_name ASC`,
-        [workspaceId]
+        [workspaceId, !archivedOnly]
       ),
     ]);
 

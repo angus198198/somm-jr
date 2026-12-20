@@ -122,6 +122,9 @@ export default function SommJrPage() {
   const [stocktakeMode, setStocktakeMode] = useState(false);
   const [stocktakeDrafts, setStocktakeDrafts] = useState({});
   const [editingWine, setEditingWine] = useState(null);
+  const [showArchived, setShowArchived] = useState(false);
+  const [archivedWines, setArchivedWines] = useState([]);
+  const [loadingArchived, setLoadingArchived] = useState(false);
   const activeReport = (() => {
     const allItems = Array.isArray(report?.items) ? report.items : [];
     const monthlyList = Array.isArray(report?.monthly) ? report.monthly : [];
@@ -393,6 +396,47 @@ export default function SommJrPage() {
       await refreshWorkspaceData(workspace.id);
     } catch (err) {
       setStatusMessage(err?.message || '盤點儲存失敗');
+    } finally {
+      setSavingWineId(null);
+    }
+  }
+
+  async function loadArchivedWines(wsId = workspace?.id) {
+    if (!wsId) return;
+    setLoadingArchived(true);
+    try {
+      const res = await fetch(`/api/somm-jr/wines?workspaceId=${encodeURIComponent(wsId)}&archived=1`);
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setArchivedWines(data.wines || []);
+      }
+    } finally {
+      setLoadingArchived(false);
+    }
+  }
+
+  async function handleRelistWine(wine) {
+    if (!workspace?.id || !wine?.id) return;
+    setSavingWineId(wine.id);
+    try {
+      const res = await fetch('/api/somm-jr/wines', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: wine.id,
+          workspaceId: workspace.id,
+          is_active: true,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || '重新上架失敗');
+
+      setStatusMessage(`已重新上架「${wine.wine_name}」`);
+      showSavedToast('已重新上架');
+      setArchivedWines((prev) => prev.filter((item) => item.id !== wine.id));
+      await refreshWorkspaceData(workspace.id);
+    } catch (err) {
+      setStatusMessage(err?.message || '重新上架失敗');
     } finally {
       setSavingWineId(null);
     }
@@ -1612,6 +1656,23 @@ export default function SommJrPage() {
                 >
                   {stocktakeMode ? '結束盤點' : '盤點模式'}
                 </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowArchived((prev) => {
+                            const next = !prev;
+                            if (next) loadArchivedWines(workspace?.id);
+                            return next;
+                          });
+                        }}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-semibold border transition ${
+                          showArchived
+                            ? 'bg-red-500/20 border-red-400/50 text-red-200'
+                            : 'bg-[#070D1E] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
+                        }`}
+                      >
+                        {showArchived ? '收起已下架' : '已下架'}
+                      </button>
               </span>
                 </div>
 
@@ -1833,6 +1894,51 @@ export default function SommJrPage() {
                   </div>
                 )}
               </div>
+
+                            {showArchived && (
+                <div className="rounded-xl bg-[#0D1830] border border-[#253C73] p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-slate-200">
+                      已下架酒款（重新上架）
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => loadArchivedWines(workspace?.id)}
+                      className="text-[10px] text-[#F0D283] hover:underline"
+                    >
+                      重新整理
+                    </button>
+                  </div>
+                  {loadingArchived ? (
+                    <p className="text-[11px] text-slate-400">載入已下架酒款中...</p>
+                  ) : archivedWines.length === 0 ? (
+                    <p className="text-[11px] text-slate-400">目前沒有已下架嘅酒款。</p>
+                  ) : (
+                    <div className="divide-y divide-[#1E3361]/70">
+                      {archivedWines.map((aw) => (
+                        <div key={aw.id} className="py-2 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-slate-100 truncate">
+                              {aw.wine_name} {aw.vintage ? `(${aw.vintage})` : ''}
+                            </p>
+                            <p className="text-[10px] text-slate-400 truncate">
+                              {aw.supplier_name || '未指定供應商'} · 現存 {aw.current_stock ?? 0} 支
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={savingWineId === aw.id}
+                            onClick={() => handleRelistWine(aw)}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[10px] font-semibold shrink-0 hover:bg-emerald-500/25 disabled:opacity-50"
+                          >
+                            {savingWineId === aw.id ? '處理中...' : '重新上架'}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {alerts.supplierDrafts?.length > 0 && (
                 <div className="space-y-2.5 pt-2">
