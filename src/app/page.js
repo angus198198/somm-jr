@@ -361,6 +361,7 @@ export default function SommJrPage() {
         setReport({
           summary: d.summary || { totalSoldBottles: 0, totalGrossProfit: 0, redAlertCount: 0 },
           items: d.items || [],
+          monthly: Array.isArray(d.monthly) ? d.monthly : [],
         });
       }
       if (alertsRes.ok) {
