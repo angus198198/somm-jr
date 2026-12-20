@@ -118,6 +118,7 @@ export default function SommJrPage() {
     summary: { totalSoldBottles: 0, totalGrossProfit: 0, redAlertCount: 0 },
     items: [],
   });
+  const [selectedProfitMonth, setSelectedProfitMonth] = useState('all');
   const [alerts, setAlerts] = useState({
     redAlertCount: 0,
     redAlerts: [],
@@ -1807,36 +1808,92 @@ export default function SommJrPage() {
                       </p>
                     );
                   }
+                  const activeMonth = selectedProfitMonth !== 'all' && monthlyList.some((m) => m.month === selectedProfitMonth)
+                    ? selectedProfitMonth
+                    : 'all';
+                  const filteredList = activeMonth === 'all'
+                    ? monthlyList
+                    : monthlyList.filter((m) => m.month === activeMonth);
+
                   const maxProfit = Math.max(
                     1,
                     ...monthlyList.map((m) => Math.max(0, Number(m.profit || 0)))
                   );
+
+                  const sumBottles = filteredList.reduce((acc, m) => acc + Number(m.bottlesSold || 0), 0);
+                  const sumRev = filteredList.reduce((acc, m) => acc + Number(m.revenue || 0), 0);
+                  const sumProf = filteredList.reduce((acc, m) => acc + Number(m.profit || 0), 0);
+                  const sumMargin = sumRev > 0 ? ((sumProf / sumRev) * 100).toFixed(1) : '0.0';
+
                   return (
                     <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-slate-300">選擇月份</span>
+                        <select
+                          value={activeMonth}
+                          onChange={(e) => setSelectedProfitMonth(e.target.value)}
+                          className="rounded-lg bg-[#070D1E] border border-[#253C73] px-2.5 py-1 text-[11px] text-slate-100 focus:outline-none focus:border-[#D4AF37]"
+                        >
+                          <option value="all">全部月份 ({monthlyList.length})</option>
+                          {monthlyList.map((m) => (
+                            <option key={`opt-${m.month}`} value={m.month}>
+                              {m.month}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 text-center">
+                        <div className="rounded-xl bg-[#070D1E]/70 border border-[#1E3361] p-2">
+                          <p className="text-[9px] text-slate-400">售出支數</p>
+                          <p className="text-sm font-bold text-slate-100 tabular-nums">{Math.round(sumBottles)}</p>
+                        </div>
+                        <div className="rounded-xl bg-[#070D1E]/70 border border-[#1E3361] p-2">
+                          <p className="text-[9px] text-slate-400">營業額</p>
+                          <p className="text-sm font-bold text-slate-100 tabular-nums">${Math.round(sumRev).toLocaleString()}</p>
+                        </div>
+                        <div className="rounded-xl bg-[#070D1E]/70 border border-emerald-500/30 p-2">
+                          <p className="text-[9px] text-emerald-300">毛利 ({sumMargin}%)</p>
+                          <p className="text-sm font-bold text-emerald-300 tabular-nums">${Math.round(sumProf).toLocaleString()}</p>
+                        </div>
+                      </div>
+
                       <div className="flex items-end gap-2.5 h-40 pt-4 px-1 border-b border-[#1E3361]">
                         {monthlyList.map((m) => {
                           const profitNum = Number(m.profit || 0);
                           const barPct = profitNum > 0 ? Math.max(8, Math.round((profitNum / maxProfit) * 100)) : 4;
+                          const isSelected = activeMonth === 'all' || activeMonth === m.month;
                           return (
-                            <div key={m.month} className="flex-1 flex flex-col items-center justify-end gap-1 min-w-0">
+                            <button
+                              type="button"
+                              key={m.month}
+                              onClick={() => setSelectedProfitMonth(activeMonth === m.month ? 'all' : m.month)}
+                              className={`flex-1 flex flex-col items-center justify-end gap-1 min-w-0 transition-opacity ${
+                                isSelected ? 'opacity-100' : 'opacity-35 hover:opacity-70'
+                              }`}
+                              title={`按此篩選 ${m.month}`}
+                            >
                               <span className={`text-[9px] font-bold tabular-nums ${profitNum < 0 ? 'text-red-400' : 'text-[#F0D283]'}`}>
                                 ${Math.round(profitNum).toLocaleString()}
                               </span>
                               <div
                                 className={`w-full max-w-[36px] rounded-t-md transition-all ${
-                                  profitNum < 0 ? 'bg-red-500/80' : 'bg-gradient-to-t from-[#B88F28] to-[#F0D283]'
+                                  profitNum < 0
+                                    ? 'bg-red-500/80'
+                                    : activeMonth === m.month
+                                      ? 'bg-gradient-to-t from-emerald-600 to-emerald-300 ring-1 ring-emerald-200'
+                                      : 'bg-gradient-to-t from-[#B88F28] to-[#F0D283]'
                                 }`}
                                 style={{ height: `${barPct}%` }}
-                                title={`${m.month} 利潤 HK$${Math.round(profitNum).toLocaleString()}`}
                               />
                               <span className="text-[9px] text-slate-400 pb-1">{String(m.month).slice(5)}月</span>
-                            </div>
+                            </button>
                           );
                         })}
                       </div>
 
                       <div className="divide-y divide-[#1E3361]/80 text-[11px]">
-                        {monthlyList.map((m) => {
+                        {filteredList.map((m) => {
                           const rev = Number(m.revenue || 0);
                           const prof = Number(m.profit || 0);
                           const margin = rev > 0 ? ((prof / rev) * 100).toFixed(1) : '0.0';
