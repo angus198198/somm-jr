@@ -124,6 +124,7 @@ export default function SommJrPage() {
   const [editingWine, setEditingWine] = useState(null);
   const [showArchived, setShowArchived] = useState(false);
   const [archivedWines, setArchivedWines] = useState([]);
+  const [suppliersList, setSuppliersList] = useState([]);
   const [loadingArchived, setLoadingArchived] = useState(false);
   const activeReport = (() => {
     const allItems = Array.isArray(report?.items) ? report.items : [];
@@ -459,12 +460,15 @@ export default function SommJrPage() {
           cost_price: Number.isNaN(nextCost) ? null : nextCost,
           menu_price: Number.isNaN(nextPrice) ? null : nextPrice,
           reorder_threshold: Number.isNaN(nextThreshold) ? null : nextThreshold,
+          supplier_id: editingWine.supplier_id ? editingWine.supplier_id : null,
+          vintage: editingWine.vintage !== undefined ? editingWine.vintage.trim() : null,
+          notes: editingWine.notes !== undefined ? editingWine.notes.trim() : null,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || '更新酒款資料失敗');
 
-      setStatusMessage(`已更新「${wine.wine_name}」售價 / 成本 / 紅線`);
+      setStatusMessage(`已更新「${wine.wine_name}」資料`);
       showSavedToast('已儲存');
       setEditingWine(null);
       await refreshWorkspaceData(workspace.id);
@@ -565,6 +569,7 @@ export default function SommJrPage() {
         const d = await winesRes.json();
         const list = d.wines || [];
         setWines(list);
+        if (Array.isArray(d.suppliers)) setSuppliersList(d.suppliers);
         if (list[0]) {
           setInvoiceWineId((prev) => prev || String(list[0].id));
           setSaleWineId((prev) => prev || String(list[0].id));
@@ -1740,6 +1745,9 @@ export default function SommJrPage() {
                                   cost_price: w.cost_price != null ? String(w.cost_price) : '',
                                   menu_price: w.menu_price != null ? String(w.menu_price) : '',
                                   reorder_threshold: String(w.reorder_threshold ?? 0),
+                                  supplier_id: w.supplier_id ? String(w.supplier_id) : '',
+                                  vintage: w.vintage != null ? String(w.vintage) : '',
+                                  notes: w.notes != null ? String(w.notes) : '',
                                 }
                           )
                         }
@@ -1858,6 +1866,43 @@ export default function SommJrPage() {
                               className="w-full rounded-lg bg-[#0B1633] border border-[#253C73] px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
                             />
                           </div>
+                        </div>
+                                                <div className="grid grid-cols-3 gap-2">
+                          <div className="col-span-2">
+                            <label className="block text-[9px] text-slate-400 mb-0.5">轉移供應商</label>
+                            <select
+                              value={editingWine.supplier_id || ''}
+                              onChange={(e) => setEditingWine((p) => ({ ...p, supplier_id: e.target.value }))}
+                              className="w-full rounded-lg bg-[#0B1633] border border-[#253C73] px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
+                            >
+                              <option value="">保持原供應商</option>
+                              {suppliersList.map((s) => (
+                                <option key={s.id} value={String(s.id)}>
+                                  {s.supplier_name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[9px] text-slate-400 mb-0.5">年份 (Vintage)</label>
+                            <input
+                              type="text"
+                              placeholder="NV / 2022"
+                              value={editingWine.vintage || ''}
+                              onChange={(e) => setEditingWine((p) => ({ ...p, vintage: e.target.value }))}
+                              className="w-full rounded-lg bg-[#0B1633] border border-[#253C73] px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-[9px] text-slate-400 mb-0.5">備註（例如存放位置 / 快到期）</label>
+                          <input
+                            type="text"
+                            placeholder="例如：酒房 A 櫃上層 / 本週優先推"
+                            value={editingWine.notes || ''}
+                            onChange={(e) => setEditingWine((p) => ({ ...p, notes: e.target.value }))}
+                            className="w-full rounded-lg bg-[#0B1633] border border-[#253C73] px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
+                          />
                         </div>
                         <div className="flex items-center justify-between gap-2">
                           <button

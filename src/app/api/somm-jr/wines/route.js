@@ -23,6 +23,13 @@ const CATEGORY_OPTIONS = [
 
 const STATUS_OPTIONS = ['Active', 'BTG', 'Promo', 'Discontinued'];
 
+let notesColumnReady = false;
+async function ensureNotesColumn() {
+  if (notesColumnReady) return;
+  await queryNeon(`ALTER TABLE somm_jr.wines ADD COLUMN IF NOT EXISTS notes TEXT`);
+  notesColumnReady = true;
+}
+
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -33,6 +40,7 @@ export async function GET(request) {
       return NextResponse.json({ error: '缺少 workspaceId' }, { status: 400 });
     }
 
+    await ensureNotesColumn();
     const [winesRes, suppliersRes] = await Promise.all([
       queryNeon(
         `SELECT
@@ -58,6 +66,7 @@ export async function GET(request) {
            w.reorder_threshold,
            w.suggested_order_qty,
            w.is_active,
+           w.notes,
            w.updated_at
          FROM somm_jr.wines w
          LEFT JOIN somm_jr.suppliers s ON s.id = w.supplier_id
@@ -225,6 +234,7 @@ export async function PATCH(request) {
       return NextResponse.json({ error: '缺少 id 或 workspaceId' }, { status: 400 });
     }
 
+    await ensureNotesColumn();
     const res = await queryNeon(
       `UPDATE somm_jr.wines
        SET wine_name = COALESCE($1, wine_name),
@@ -240,8 +250,9 @@ export async function PATCH(request) {
            current_stock = COALESCE($11, current_stock),
            reorder_threshold = COALESCE($12, reorder_threshold),
            suggested_order_qty = COALESCE($13, suggested_order_qty),
-           is_active = COALESCE($14, is_active)
-       WHERE id = $15 AND workspace_id = $16
+           is_active = COALESCE($14, is_active),
+           notes = COALESCE($15, notes)
+       WHERE id = $16 AND workspace_id = $17
        RETURNING *`,
       [
         body.wine_name ?? null,
@@ -258,6 +269,7 @@ export async function PATCH(request) {
         body.reorder_threshold ?? null,
         body.suggested_order_qty ?? null,
         typeof body.is_active === 'boolean' ? body.is_active : null,
+        typeof body.notes === 'string' ? body.notes : null,
         id,
         workspaceId,
       ]
