@@ -2114,77 +2114,91 @@ export default function SommJrPage() {
                         </div>
 
                                                 {!live.meetsMoq && candidateWines.length > 0 && (() => {
-                          const velMap = report?.velocity30d || {};
-                          const smartPicks = [...candidateWines]
-                            .sort((a, b) => {
-                              const va = Number(velMap[String(a.id)] || 0);
-                              const vb = Number(velMap[String(b.id)] || 0);
-                              if (vb !== va) return vb - va;
-                              return Number(a.current_stock || 0) - Number(b.current_stock || 0);
-                            })
-                            .slice(0, 3);
+                                const velMap = report?.velocity30d || {};
+                                const calcGpPct = (w) => {
+                                  const cost = Number(w.cost_price || 0);
+                                  const price = Number(w.menu_price || 0);
+                                  if (price <= 0 || cost <= 0) return 0;
+                                  return Math.max(0, ((price - cost) / price) * 100);
+                                };
+                                const addDraftQty = (cw, qty) => {
+                                  setExtraDraftWines((prev) => {
+                                    const current = prev[d.supplier_name] || [];
+                                    const exists = current.some((ex) => String(ex.wine_id) === String(cw.id));
+                                    if (exists) {
+                                      return {
+                                        ...prev,
+                                        [d.supplier_name]: current.map((ex) =>
+                                          String(ex.wine_id) === String(cw.id)
+                                            ? { ...ex, order_qty: Number(ex.order_qty || 0) + qty }
+                                            : ex
+                                        ),
+                                      };
+                                    }
+                                    return {
+                                      ...prev,
+                                      [d.supplier_name]: [
+                                        ...current,
+                                        {
+                                          wine_id: cw.id,
+                                          wine_name: cw.wine_name,
+                                          vintage: cw.vintage,
+                                          current_stock: cw.current_stock,
+                                          unit_cost: Number(cw.cost_price || 0),
+                                          order_qty: qty,
+                                        },
+                                      ],
+                                    };
+                                  });
+                                };
+                                const smartPicks = [...candidateWines]
+                                  .sort((a, b) => {
+                                    const scoreA = (Number(velMap[String(a.id)] || 0) * 2) + calcGpPct(a);
+                                    const scoreB = (Number(velMap[String(b.id)] || 0) * 2) + calcGpPct(b);
+                                    if (scoreB !== scoreA) return scoreB - scoreA;
+                                    return Number(a.current_stock || 0) - Number(b.current_stock || 0);
+                                  })
+                                  .slice(0, 3);
 
-                          return (
-                            <div className="space-y-1.5 bg-amber-500/5 border border-amber-400/30 rounded-lg p-2">
-                              <p className="text-[10px] font-semibold text-amber-300">
-                                MOQ 智能湊單推薦（未達 {live.moqLabel}）：
-                              </p>
-                              {smartPicks.map((cw) => {
-                                const sold30 = Number(velMap[String(cw.id)] || 0);
-                                const curStock = Number(cw.current_stock || 0);
                                 return (
-                                  <div key={cw.id} className="flex items-center justify-between gap-2 text-[10px]">
-                                    <div className="min-w-0">
-                                      <p className="text-slate-100 truncate">{cw.wine_name}</p>
-                                      <p className="text-slate-400">
-                                        現存 {Number.isInteger(curStock) ? curStock : curStock.toFixed(1)} 支
-                                        {sold30 > 0 ? ` · 30日售 ${sold30} 支` : ''}
-                                      </p>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setExtraDraftWines((prev) => {
-                                          const current = prev[d.supplier_name] || [];
-                                          const exists = current.some((ex) => String(ex.wine_id) === String(cw.id));
-                                          if (exists) {
-                                            return {
-                                              ...prev,
-                                              [d.supplier_name]: current.map((ex) =>
-                                                String(ex.wine_id) === String(cw.id)
-                                                  ? { ...ex, order_qty: Number(ex.order_qty || 0) + 6 }
-                                                  : ex
-                                              ),
-                                            };
-                                          }
-                                          return {
-                                            ...prev,
-                                            [d.supplier_name]: [
-                                              ...current,
-                                              {
-                                                wine_id: cw.id,
-                                                wine_name: cw.wine_name,
-                                                vintage: cw.vintage,
-                                                current_stock: cw.current_stock,
-                                                unit_cost: Number(cw.cost_price || 0),
-                                                order_qty: 6,
-                                              },
-                                            ],
-                                          };
-                                        });
-                                      }}
-                                      className="px-2 py-1 rounded bg-[#D4AF37]/15 border border-[#D4AF37]/45 text-[#F0D283] font-semibold shrink-0 hover:bg-[#D4AF37]/25"
-                                    >
-                                      + 加入 6 支
-                                    </button>
+                                  <div className="space-y-1.5 bg-amber-500/5 border border-amber-400/30 rounded-lg p-2">
+                                    <p className="text-[10px] font-semibold text-amber-300">
+                                      MOQ 智能湊單推薦（未達 {live.moqLabel} · 按賣速＋毛利排序）：
+                                    </p>
+                                    {smartPicks.map((cw) => {
+                                      const sold30 = Number(velMap[String(cw.id)] || 0);
+                                      const curStock = Number(cw.current_stock || 0);
+                                      const gpPct = calcGpPct(cw);
+                                      return (
+                                        <div key={cw.id} className="flex items-center justify-between gap-2 text-[10px]">
+                                          <div className="min-w-0">
+                                            <p className="text-slate-100 truncate">{cw.wine_name}</p>
+                                            <p className="text-slate-400">
+                                              現存 {Number.isInteger(curStock) ? curStock : curStock.toFixed(1)} 支
+                                              {sold30 > 0 ? ` · 30日售 ${sold30} 支` : ''}
+                                              {gpPct > 0 ? ` · GP ${Math.round(gpPct)}%` : ''}
+                                            </p>
+                                          </div>
+                                          <div className="flex items-center gap-1 shrink-0">
+                                            {[1, 3, 6, 12].map((qty) => (
+                                              <button
+                                                key={qty}
+                                                type="button"
+                                                onClick={() => addDraftQty(cw, qty)}
+                                                className="px-1.5 py-1 rounded bg-[#D4AF37]/15 border border-[#D4AF37]/45 text-[#F0D283] font-semibold hover:bg-[#D4AF37]/25"
+                                              >
+                                                +{qty}
+                                              </button>
+                                            ))}
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
                                   </div>
                                 );
-                              })}
-                            </div>
-                          );
-                        })()}
+                              })()}
 
-                        <div className="space-y-1.5 bg-[#070D1E]/70 border border-[#1E3361] rounded-lg p-2">
+                              <div className="space-y-1.5 bg-[#070D1E]/70 border border-[#1E3361] rounded-lg p-2">
                           <p className="text-[10px] font-semibold text-slate-400">調整落單支數：</p>
                           {live.items.map((it) => {
                             const key = String(it.wine_id);
