@@ -695,6 +695,8 @@ export default function SommJrPage() {
   const [saleWineId, setSaleWineId] = useState('');
   const [saleMode, setSaleMode] = useState('deduct');
   const [saleQty, setSaleQty] = useState('1');
+  const [showPriceCreepDetail, setShowPriceCreepDetail] = useState(true);
+  const [creepMinPct, setCreepMinPct] = useState(0.5);
 
   const t = COPY[lang];
 
@@ -740,6 +742,10 @@ export default function SommJrPage() {
           redAlerts: d.redAlerts || [],
           supplierDrafts: d.supplierDrafts || [],
           dueInvoices: d.dueInvoices || [],
+          priceCreepCount: d.priceCreepCount || 0,
+          priceCreepTotalExtra: d.priceCreepTotalExtra || 0,
+          priceCreepThresholdPct: d.priceCreepThresholdPct ?? 0.5,
+          priceCreepAlerts: Array.isArray(d.priceCreepAlerts) ? d.priceCreepAlerts : [],
         });
       }
     } catch (err) {
@@ -2520,6 +2526,140 @@ export default function SommJrPage() {
                 </div>
               </div>
 
+                            {(() => {
+                const allCreep = Array.isArray(alerts?.priceCreepAlerts) ? alerts.priceCreepAlerts : [];
+                const filteredCreep = allCreep.filter((c) => Number(c.diff_pct || 0) >= creepMinPct);
+                const totalExtra = filteredCreep.reduce((sum, c) => sum + Number(c.extra_cost_on_latest || 0), 0);
+
+                if (allCreep.length === 0) {
+                  return (
+                    <div
+                      id="price-creep-radar"
+                      className="flex items-center justify-between gap-2 rounded-xl bg-emerald-500/5 border border-emerald-400/25 px-3 py-2 text-[10px]"
+                    >
+                      <span className="font-semibold text-emerald-300 shrink-0">發票加價雷達</span>
+                      <span className="text-slate-400 text-right">暫無暗中加價（同款酒需有 2 張以上含單價發票自動比對）</span>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    id="price-creep-radar"
+                    className="rounded-2xl bg-[#1A1320]/90 border border-rose-400/40 overflow-hidden"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-rose-500/10 border-b border-rose-400/25">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-400/45 text-[10px] font-bold text-rose-200">
+                          加價雷達
+                        </span>
+                        <span className="text-[11px] font-semibold text-slate-100">
+                          {filteredCreep.length} 款加價
+                        </span>
+                        {totalExtra > 0 && (
+                          <span className="text-[10px] font-bold text-rose-300 tabular-nums">
+                            · 本批多付 +HK${Math.round(totalExtra).toLocaleString()}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {[
+                          { label: '全部', val: 0.5 },
+                          { label: '≥5%', val: 5 },
+                          { label: '≥10%', val: 10 },
+                        ].map((opt) => (
+                          <button
+                            key={opt.val}
+                            type="button"
+                            onClick={() => setCreepMinPct(opt.val)}
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-semibold border transition ${
+                              creepMinPct === opt.val
+                                ? 'bg-rose-500/30 border-rose-300/70 text-rose-100'
+                                : 'bg-[#070D1E]/70 border-[#253C73] text-slate-300 hover:border-rose-400/50'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => setShowPriceCreepDetail((prev) => !prev)}
+                          className="ml-0.5 px-1.5 py-0.5 rounded text-[9px] font-semibold bg-[#070D1E]/70 border border-[#253C73] text-slate-300 hover:text-white"
+                        >
+                          {showPriceCreepDetail ? '收起' : '展開'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {showPriceCreepDetail && (
+                      <div className="divide-y divide-rose-400/15 max-h-64 overflow-y-auto">
+                        {filteredCreep.length === 0 ? (
+                          <p className="px-3 py-3 text-[10px] text-slate-400 text-center">
+                            目前篩選門檻（≥{creepMinPct}%）下無加價酒款。
+                          </p>
+                        ) : (
+                          filteredCreep.map((item) => {
+                            const matchedWine = wines.find((w) => String(w.id) === String(item.wine_id));
+                            const menuPrice = Number(matchedWine?.menu_price || 0);
+                            const oldCost = Number(item.old_unit_cost || 0);
+                            const newCost = Number(item.new_unit_cost || 0);
+                            const diffAmt = Number(item.diff_amount || 0);
+                            const diffPct = Number(item.diff_pct || 0);
+                            const extraLatest = Number(item.extra_cost_on_latest || 0);
+                            const oldGp = menuPrice > 0 && oldCost > 0 ? Math.round(((menuPrice - oldCost) / menuPrice) * 100) : null;
+                            const newGp = menuPrice > 0 && newCost > 0 ? Math.round(((menuPrice - newCost) / menuPrice) * 100) : null;
+                            const sevClass =
+                              item.severity === 'HIGH_CREEP'
+                                ? 'bg-rose-500/25 border-rose-400/60 text-rose-200'
+                                : item.severity === 'MED_CREEP'
+                                  ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                                  : 'bg-yellow-500/15 border-yellow-400/40 text-yellow-200';
+                            return (
+                              <div key={`${item.wine_id}-${item.latest_invoice_id}`} className="px-3 py-2 text-[10px] space-y-1">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <p className="font-semibold text-slate-100 truncate">
+                                      {item.wine_name} {item.vintage ? `(${item.vintage})` : ''}
+                                    </p>
+                                    <p className="text-slate-400 truncate">
+                                      {item.latest_supplier_name} · {item.latest_invoice_number ? `#${item.latest_invoice_number}` : '無號碼'} · {item.latest_invoice_date || '-'}
+                                    </p>
+                                  </div>
+                                  <span className={`shrink-0 px-1.5 py-0.5 rounded border font-bold tabular-nums ${sevClass}`}>
+                                    +{diffPct.toFixed(1)}%
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px]">
+                                  <span className="text-slate-200 tabular-nums">
+                                    HK${oldCost.toLocaleString()} → <strong className="text-rose-300">HK${newCost.toLocaleString()}</strong>
+                                    <span className="text-rose-300/90">（+HK${diffAmt.toLocaleString()}/支）</span>
+                                  </span>
+                                  {extraLatest > 0 && (
+                                    <span className="text-amber-300 tabular-nums">
+                                      {Number(item.latest_bottle_qty || 0)} 支多付 HK${Math.round(extraLatest).toLocaleString()}
+                                    </span>
+                                  )}
+                                  {oldGp !== null && newGp !== null && (
+                                    <span className={newGp < oldGp ? 'text-rose-300 font-semibold' : 'text-slate-400'}>
+                                      GP {oldGp}% → {newGp}%{newGp < 60 ? '（建議檢討售價）' : ''}
+                                    </span>
+                                  )}
+                                </div>
+                                {item.supplier_changed && (
+                                  <p className="text-[9px] text-sky-300">
+                                    已轉供應商：{item.prev_supplier_name} → {item.latest_supplier_name}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               <div className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] overflow-hidden">
                 <div className="grid grid-cols-12 gap-2 px-3 py-2 bg-[#0A1328] border-b border-[#1E3361] text-[10px] font-semibold text-slate-400">
                   <span className="col-span-5">供應商 / 發票號碼</span>
@@ -2570,6 +2710,9 @@ export default function SommJrPage() {
                     {invoices.map((inv) => {
                       const invDate = inv.invoice_date ? String(inv.invoice_date).slice(0, 10) : '-';
                       const dueDate = inv.due_date ? String(inv.due_date).slice(0, 10) : null;
+                      const invCreepItems = (Array.isArray(alerts?.priceCreepAlerts) ? alerts.priceCreepAlerts : []).filter(
+                        (c) => String(c.latest_invoice_id) === String(inv.id)
+                      );
                       return (
                         <div key={inv.id} className="grid grid-cols-12 gap-2 items-center px-3 py-2.5 hover:bg-[#142347]/40 transition">
                           <div className="col-span-5 min-w-0">
@@ -2580,6 +2723,14 @@ export default function SommJrPage() {
                               {inv.invoice_number ? `#${inv.invoice_number}` : '無號碼'}
                               {dueDate ? ` · 到期 ${dueDate.slice(5)}` : ''}
                             </p>
+                            {invCreepItems.length > 0 && (
+                              <span
+                                title={invCreepItems.map((c) => `${c.wine_name} +${Number(c.diff_pct || 0).toFixed(1)}%`).join('、')}
+                                className="inline-flex items-center gap-0.5 mt-0.5 px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/40 text-[9px] font-semibold text-rose-300"
+                              >
+                                加價 ▲ {invCreepItems.length}款
+                              </span>
+                            )}
                           </div>
                           <div className="col-span-3 text-[11px] text-slate-300 tabular-nums">
                             {invDate}

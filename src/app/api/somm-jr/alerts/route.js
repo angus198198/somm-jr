@@ -20,11 +20,118 @@ async function ensureSupplierMoqColumns() {
   }
 }
 
+async function fetchPriceCreepAlerts(workspaceId, minPct = 0.5) {
+  try {
+    const res = await queryNeon(
+      `WITH invoice_wine_prices AS (
+         SELECT
+           ii.wine_id,
+           i.id AS invoice_id,
+           i.invoice_number,
+           i.invoice_date,
+           i.created_at,
+           COALESCE(s.supplier_name, '未指定供應商') AS supplier_name,
+           w.wine_name,
+           w.vintage,
+           ROUND((SUM(ii.unit_cost::numeric * ii.bottle_qty::numeric) / NULLIF(SUM(ii.bottle_qty::numeric), 0))::numeric, 2) AS unit_cost,
+           SUM(ii.bottle_qty::numeric) AS bottle_qty
+         FROM somm_jr.invoice_items ii
+         INNER JOIN somm_jr.purchase_invoices i ON i.id = ii.invoice_id
+         INNER JOIN somm_jr.wines w ON w.id = ii.wine_id
+         LEFT JOIN somm_jr.suppliers s ON s.id = i.supplier_id
+         WHERE i.workspace_id = $1
+           AND w.workspace_id = $1
+           AND w.is_active = TRUE
+           AND COALESCE(ii.unit_cost, 0) > 0
+           AND COALESCE(ii.bottle_qty, 0) > 0
+         GROUP BY
+           ii.wine_id,
+           i.id,
+           i.invoice_number,
+           i.invoice_date,
+           i.created_at,
+           s.supplier_name,
+           w.wine_name,
+           w.vintage
+         HAVING SUM(ii.bottle_qty::numeric) > 0
+       ),
+       ranked AS (
+         SELECT
+           *,
+           ROW_NUMBER() OVER (
+             PARTITION BY wine_id
+             ORDER BY invoice_date DESC, created_at DESC, invoice_id DESC
+           ) AS rn
+         FROM invoice_wine_prices
+       )
+       SELECT
+         curr.wine_id,
+         curr.wine_name,
+         curr.vintage,
+         curr.invoice_id AS latest_invoice_id,
+         curr.invoice_number AS latest_invoice_number,
+         curr.invoice_date::text AS latest_invoice_date,
+         curr.supplier_name AS latest_supplier_name,
+         curr.unit_cost AS new_unit_cost,
+         curr.bottle_qty AS latest_bottle_qty,
+         prev.invoice_id AS prev_invoice_id,
+         prev.invoice_number AS prev_invoice_number,
+         prev.invoice_date::text AS prev_invoice_date,
+         prev.supplier_name AS prev_supplier_name,
+         prev.unit_cost AS old_unit_cost,
+         ROUND((curr.unit_cost - prev.unit_cost)::numeric, 2) AS diff_amount,
+         ROUND((((curr.unit_cost - prev.unit_cost) / NULLIF(prev.unit_cost, 0)) * 100)::numeric, 1) AS diff_pct,
+         ROUND(((curr.unit_cost - prev.unit_cost) * curr.bottle_qty)::numeric, 2) AS extra_cost_on_latest
+       FROM ranked curr
+       INNER JOIN ranked prev
+         ON prev.wine_id = curr.wine_id
+        AND prev.rn = 2
+       WHERE curr.rn = 1
+         AND curr.unit_cost > prev.unit_cost
+         AND (((curr.unit_cost - prev.unit_cost) / NULLIF(prev.unit_cost, 0)) * 100) >= $2
+       ORDER BY diff_pct DESC, diff_amount DESC`,
+      [workspaceId, minPct]
+    );
+
+    return res.rows.map((r) => {
+      const diffPct = Number(r.diff_pct || 0);
+      return {
+        wine_id: r.wine_id,
+        wine_name: r.wine_name,
+        vintage: r.vintage,
+        latest_invoice_id: r.latest_invoice_id,
+        latest_invoice_number: r.latest_invoice_number,
+        latest_invoice_date: r.latest_invoice_date,
+        latest_supplier_name: r.latest_supplier_name,
+        latest_bottle_qty: Number(r.latest_bottle_qty || 0),
+        prev_invoice_id: r.prev_invoice_id,
+        prev_invoice_number: r.prev_invoice_number,
+        prev_invoice_date: r.prev_invoice_date,
+        prev_supplier_name: r.prev_supplier_name,
+        old_unit_cost: Number(r.old_unit_cost || 0),
+        new_unit_cost: Number(r.new_unit_cost || 0),
+        diff_amount: Number(r.diff_amount || 0),
+        diff_pct: diffPct,
+        extra_cost_on_latest: Number(r.extra_cost_on_latest || 0),
+        supplier_changed: r.prev_supplier_name !== r.latest_supplier_name,
+        severity: diffPct >= 10 ? 'HIGH_CREEP' : diffPct >= 5 ? 'MED_CREEP' : 'LOW_CREEP',
+      };
+    });
+  } catch (err) {
+    console.error('fetchPriceCreepAlerts error:', err);
+    return [];
+  }
+}
+
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
     const workspaceId = searchParams.get('workspaceId');
     const lang = searchParams.get('lang') === 'en' ? 'en' : 'zh';
+    const rawCreepPct = Number(searchParams.get('creepPct'));
+    const minCreepPct = Number.isFinite(rawCreepPct) && rawCreepPct >= 0
+      ? Math.min(rawCreepPct, 100)
+      : 0.5;
 
     if (!workspaceId) {
       return NextResponse.json({ error: '缺少 workspaceId' }, { status: 400 });
@@ -43,7 +150,7 @@ export async function GET(request) {
       restaurantName = lang === 'en' ? 'our restaurant' : '本餐廳';
     }
 
-    const [alertsRes, dueInvoicesRes] = await Promise.all([
+    const [alertsRes, dueInvoicesRes, priceCreepAlerts] = await Promise.all([
       queryNeon(
         `SELECT
            w.id AS wine_id,
@@ -90,7 +197,12 @@ export async function GET(request) {
          ORDER BY i.due_date ASC`,
         [workspaceId]
       ),
+      fetchPriceCreepAlerts(workspaceId, minCreepPct),
     ]);
+
+    const priceCreepTotalExtra = Math.round(
+      priceCreepAlerts.reduce((sum, item) => sum + Number(item.extra_cost_on_latest || 0), 0) * 100
+    ) / 100;
 
     const groupedMap = new Map();
     for (const row of alertsRes.rows) {
@@ -190,15 +302,26 @@ export async function GET(request) {
       };
     });
 
+    const creepSummaryZh = priceCreepAlerts.length > 0
+      ? `，${priceCreepAlerts.length} 款酒最近入貨加價。`
+      : '。';
+    const creepSummaryEn = priceCreepAlerts.length > 0
+      ? `, ${priceCreepAlerts.length} wine(s) had price increases.`
+      : '.';
+
     return NextResponse.json({
       redAlertCount: alertsRes.rows.length,
       redAlerts: alertsRes.rows,
       supplierDrafts,
       dueInvoices: dueInvoicesRes.rows,
+      priceCreepThresholdPct: minCreepPct,
+      priceCreepCount: priceCreepAlerts.length,
+      priceCreepTotalExtra,
+      priceCreepAlerts,
       pushSummary:
         lang === 'en'
-          ? `${alertsRes.rows.length} wines below red line, ${dueInvoicesRes.rows.length} invoices due within 7 days.`
-          : `${alertsRes.rows.length} 款酒低於紅線，${dueInvoicesRes.rows.length} 張發票 7 日內到期。`,
+          ? `${alertsRes.rows.length} wines below red line, ${dueInvoicesRes.rows.length} invoices due within 7 days${creepSummaryEn}`
+          : `${alertsRes.rows.length} 款酒低於紅線，${dueInvoicesRes.rows.length} 張發票 7 日內到期${creepSummaryZh}`,
     });
   } catch (err) {
     console.error('GET /api/somm-jr/alerts error:', err);
