@@ -129,6 +129,7 @@ export default function SommJrPage() {
   const [stockCategory, setStockCategory] = useState('All');
   const [stockLowOnly, setStockLowOnly] = useState(false);
   const [receivingInvoiceId, setReceivingInvoiceId] = useState(null);
+  const [uploadingReceiptInvoiceId, setUploadingReceiptInvoiceId] = useState(null);
   const [loadingArchived, setLoadingArchived] = useState(false);
   const activeReport = (() => {
     const allItems = Array.isArray(report?.items) ? report.items : [];
@@ -485,6 +486,53 @@ export default function SommJrPage() {
       setStatusMessage(err?.message || '更新酒款資料失敗');
     } finally {
       setSavingWineId(null);
+    }
+  }
+
+  async function handleSupplementReceipt(inv, e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !workspace?.id || !inv?.id) return;
+
+    setUploadingReceiptInvoiceId(inv.id);
+    setStatusMessage('補上載單據中...');
+    try {
+      const prepared = await prepareInvoiceUpload(file);
+      const upFile = prepared.file || prepared.blob || file;
+      const fd = new FormData();
+      fd.append('file', upFile, upFile.name || file.name || 'invoice.pdf');
+      fd.append('workspaceId', workspace.id);
+
+      const upRes = await fetch('/api/somm-jr/upload', {
+        method: 'POST',
+        body: fd,
+      });
+      const upData = await upRes.json().catch(() => ({}));
+      if (!upRes.ok || !upData.url) {
+        throw new Error(upData.error || '單據上載 R2 失敗（未取得連結）');
+      }
+
+      const patchRes = await fetch('/api/somm-jr/invoices', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          invoiceId: inv.id,
+          workspaceId: workspace.id,
+          receiptImageUrl: upData.url,
+        }),
+      });
+      const patchData = await patchRes.json().catch(() => ({}));
+      if (!patchRes.ok) {
+        throw new Error(patchData.error || '寫入單據連結失敗');
+      }
+
+      setStatusMessage(`已為 ${inv.invoice_number ? `#${inv.invoice_number}` : '此發票'} 補上載單據`);
+      showSavedToast('已補上載單據');
+      await refreshWorkspaceData(workspace.id);
+    } catch (err) {
+      setStatusMessage(err?.message || '補上載單據失敗');
+    } finally {
+      setUploadingReceiptInvoiceId(null);
     }
   }
 

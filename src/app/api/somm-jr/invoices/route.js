@@ -173,6 +173,20 @@ export async function PATCH(request) {
       return NextResponse.json({ error: '缺少 invoiceId 或 workspaceId' }, { status: 400 });
     }
 
+    if (typeof body.receiptImageUrl === 'string' && body.receiptImageUrl.trim()) {
+      const updRes = await queryNeon(
+        `UPDATE somm_jr.purchase_invoices
+         SET receipt_image_url = $1
+         WHERE id = $2 AND workspace_id = $3
+         RETURNING id, receipt_image_url`,
+        [body.receiptImageUrl.trim(), invoiceId, workspaceId]
+      );
+      if (updRes.rows.length === 0) {
+        return NextResponse.json({ error: '找不到對應發票' }, { status: 404 });
+      }
+      return NextResponse.json({ ok: true, invoice: updRes.rows[0] });
+    }
+
     client = await dbPool.connect();
     await client.query('BEGIN');
 
