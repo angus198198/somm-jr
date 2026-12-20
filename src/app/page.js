@@ -934,7 +934,35 @@ export default function SommJrPage() {
               className="rounded-xl bg-[#070D1E] border border-[#253C73] px-2.5 py-2 text-xs"
             />
           </div>
-          <button
+                    <button
+            type="button"
+            onClick={() => {
+              const targetWine = wines.find((w) => String(w.id) === String(invoiceWineId));
+              if (!targetWine) {
+                setStatusMessage('請先揀一款酒，再撳「+ 加多一款酒」');
+                return;
+              }
+              const qty = Math.max(1, Math.round(Number(invoiceBottles || 1)));
+              const cost = Math.max(0, Number(invoiceCost || targetWine.cost_price || 0));
+              const nextItem = {
+                checked: true,
+                wine_name: targetWine.wine_name,
+                vintage: targetWine.vintage || 'NV',
+                bottle_qty: qty,
+                unit_cost: cost,
+                matchedWineId: targetWine.id,
+              };
+              setOcrItems((prev) => [...prev, nextItem]);
+              setInvoiceWineId('');
+              setInvoiceBottles('6');
+              setInvoiceCost('');
+              setStatusMessage(`已加入「${targetWine.wine_name}」到同一張發票清單（共 ${ocrItems.length + 1} 款）`);
+            }}
+            className="w-full rounded-xl bg-[#142347] border border-[#D4AF37]/35 py-2 text-xs font-semibold text-[#F0D283] hover:bg-[#1E3361] transition"
+          >
+            + 加多一款酒去同一張發票{ocrItems.filter((x) => x.checked && x.wine_name).length > 0 ? `（已加 ${ocrItems.filter((x) => x.checked && x.wine_name).length} 款）` : ''}
+          </button>
+<button
             type="submit"
             className="w-full py-2 rounded-xl text-xs font-bold bg-[#D4AF37] text-[#070D1E]"
           >
