@@ -144,6 +144,103 @@ export default function SommJrPage() {
   const [savingWineId, setSavingWineId] = useState(null);
   const [editingSupplier, setEditingSupplier] = useState(null);
   const [savingSupplier, setSavingSupplier] = useState(false);
+  const [restockOverrides, setRestockOverrides] = useState({});
+  const [extraDraftWines, setExtraDraftWines] = useState({});
+  const [addWineSelection, setAddWineSelection] = useState({});
+
+  function buildDynamicDraft(group, langMode) {
+    const supName = group.supplier_name;
+    const overrides = restockOverrides[supName] || {};
+    const extras = extraDraftWines[supName] || [];
+    const baseIds = new Set((group.items || []).map((it) => String(it.wine_id)));
+
+    const mergedItems = [
+      ...(group.items || []).map((it) => {
+        const key = String(it.wine_id);
+        const qty = overrides[key] !== undefined ? Math.max(0, Number(overrides[key])) : Number(it.order_qty || 0);
+        return { ...it, order_qty: qty, unit_cost: Number(it.unit_cost ?? it.cost_price ?? 0) };
+      }),
+      ...extras
+        .filter((ex) => !baseIds.has(String(ex.wine_id)))
+        .map((ex) => {
+          const key = String(ex.wine_id);
+          const qty = overrides[key] !== undefined ? Math.max(0, Number(overrides[key])) : Number(ex.order_qty || 6);
+          return { ...ex, order_qty: qty, unit_cost: Number(ex.unit_cost ?? ex.cost_price ?? 0) };
+        }),
+    ];
+
+    const activeItems = mergedItems.filter((it) => it.order_qty > 0);
+    const totalQty = activeItems.reduce((sum, it) => sum + Number(it.order_qty || 0), 0);
+    const estAmount = activeItems.reduce((sum, it) => sum + Number(it.unit_cost || 0) * Number(it.order_qty || 0), 0);
+    const missingCost = activeItems.some((it) => Number(it.unit_cost || 0) <= 0);
+
+    const moqType = group.moq_type === 'amount' ? 'amount' : 'bottles';
+    const moqValue = Number(group.moq_value ?? group.moq ?? 6);
+    const meetsMoq = moqType === 'amount' ? estAmount >= moqValue : totalQty >= moqValue;
+    const moqLabel = moqType === 'amount'
+      ? `HK$${Math.round(moqValue).toLocaleString()}`
+      : `${Math.round(moqValue)} ${langMode === 'en' ? 'btl' : '支'}`;
+
+    const amountShort = Math.max(0, Math.round(moqValue - estAmount));
+    const bottleShort = Math.max(0, Math.round(moqValue - totalQty));
+    const restaurantName = workspace?.restaurant_name || workspace?.name || (langMode === 'en' ? 'our restaurant' : '本餐廳');
+    const terms = group.credit_terms || '30 Days';
+
+    const statusNoteZh = meetsMoq
+      ? ''
+      : moqType === 'amount'
+        ? `（未達 M.O.Q，尚差約 HK$${amountShort.toLocaleString()}${missingCost ? '，部分酒款未填入貨價' : ''}）`
+        : `（未達 M.O.Q，尚差 ${bottleShort} 支）`;
+
+    const statusNoteEn = meetsMoq
+      ? ''
+      : moqType === 'amount'
+        ? ` (Below MOQ, short ~HK$${amountShort.toLocaleString()}${missingCost ? ', some items missing cost' : ''})`
+        : ` (Below MOQ, short ${bottleShort} btl)`;
+
+    const lines = activeItems.map((it) => {
+      const stockNum = Number(it.current_stock || 0);
+      const stockLabel = Number.isInteger(stockNum) ? stockNum : stockNum.toFixed(1);
+      return `- ${it.wine_name} (${it.vintage || 'NV'}) x ${it.order_qty} btl [Stock: ${stockLabel}]`;
+    });
+
+    const totalAmountText = estAmount > 0 ? ` (~HK$${Math.round(estAmount).toLocaleString()})` : '';
+
+    const draftText = langMode === 'en'
+      ? [
+          `Hi ${supName},`,
+          `Restock order from ${restaurantName} (${terms}, MOQ ${moqLabel}):`,
+          ...lines,
+          `Total: ${totalQty} btl${totalAmountText}${statusNoteEn}`,
+          `Please confirm availability and delivery schedule. Thanks!`,
+        ].join('\n')
+      : [
+          `你好 ${supName}，`,
+          `我哋係 ${restaurantName}，以下為補貨落貨單（數期：${terms}，M.O.Q：${moqLabel}）：`,
+          ...lines,
+          `合計：${totalQty} 支${totalAmountText}${statusNoteZh}`,
+          `麻煩確認存貨同送貨時間，唔該晒！`,
+        ].join('\n');
+
+    const digits = String(group.contact_whatsapp || '').replace(/\D/g, '');
+    const waUrl = digits
+      ? `https://wa.me/${digits.length === 8 ? `852${digits}` : digits}?text=${encodeURIComponent(draftText)}`
+      : null;
+
+    return {
+      items: mergedItems,
+      totalQty,
+      estAmount,
+      moqType,
+      moqValue,
+      moqLabel,
+      meetsMoq,
+      amountShort,
+      bottleShort,
+      draftText,
+      waUrl,
+    };
+  }
   const [supplierSaveError, setSupplierSaveError] = useState('');
   const [savedToast, setSavedToast] = useState('');
 
@@ -1281,6 +1378,269 @@ export default function SommJrPage() {
                 </div>
               )}
             </section>
+        {activePanel === 'stock' && (
+          <div className="fixed inset-0 z-30 bg-[#070D1E] overflow-y-auto px-4 pt-5 pb-28">
+            <div className="max-w-lg mx-auto space-y-3.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-bold text-base text-[#F0D283]">酒單庫存與紅線設定</h2>
+                  <p className="text-[11px] text-slate-400">{workspace?.restaurant_name || workspace?.name || 'Somm Jr.'}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActivePanel('home')}
+                  className="px-3 py-1.5 rounded-lg bg-[#142347] border border-[#2A4682] text-slate-200 font-semibold text-[11px] hover:text-white transition shrink-0"
+                >
+                  返回主頁
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-center">
+                <div className="rounded-xl bg-[#0D1830] border border-[#1E3361] p-2.5">
+                  <p className="text-[10px] text-slate-400">酒款總數</p>
+                  <p className="text-base font-bold text-slate-100 mt-0.5">{wines.length}</p>
+                </div>
+                <div className="rounded-xl bg-[#0D1830] border border-red-500/40 p-2.5">
+                  <p className="text-[10px] text-red-300">觸發紅線</p>
+                  <p className="text-base font-bold text-red-400 mt-0.5">{alerts.redAlertCount || 0}</p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] overflow-hidden">
+                <div className="grid grid-cols-12 gap-2 px-3 py-2 bg-[#0A1328] border-b border-[#1E3361] text-[10px] font-semibold text-slate-400">
+                  <span className="col-span-5">酒款</span>
+                  <span className="col-span-2 text-right">現存</span>
+                  <span className="col-span-3 text-center">紅線(支)</span>
+                  <span className="col-span-2 text-right">操作</span>
+                </div>
+
+                {wines.length === 0 ? (
+                  <p className="text-slate-400 text-center py-8">暫時未有酒款紀錄。</p>
+                ) : (
+                  <div className="divide-y divide-[#1E3361]/80">
+                    {wines.map((w) => {
+                      const stockNum = Number(w.current_stock || 0);
+                      const thresholdNum = Number(w.reorder_threshold ?? 0);
+                      const isAlert = stockNum <= 0 || stockNum <= thresholdNum;
+                      const draftVal = thresholdDrafts[w.id] ?? String(thresholdNum);
+                      const isSaving = savingWineId === w.id;
+                      return (
+                        <div key={w.id} className="grid grid-cols-12 gap-2 items-center px-3 py-2.5 hover:bg-[#142347]/40 transition">
+                          <div className="col-span-5 min-w-0">
+                            <p className="font-semibold text-slate-100 truncate">{w.wine_name}</p>
+                            <p className="text-[10px] text-slate-400 truncate">{w.supplier_name || '未指定供應商'}</p>
+                          </div>
+                          <div className="col-span-2 text-right">
+                            <span className={`font-bold tabular-nums ${isAlert ? 'text-red-400' : 'text-emerald-300'}`}>
+                              {Number.isInteger(stockNum) ? stockNum : stockNum.toFixed(1)}
+                            </span>
+                            <span className="text-[9px] text-slate-400 ml-0.5">支</span>
+                          </div>
+                          <div className="col-span-3 flex justify-center">
+                            <input
+                              type="number"
+                              min="0"
+                              step="1"
+                              value={draftVal}
+                              onChange={(e) =>
+                                setThresholdDrafts((prev) => ({ ...prev, [w.id]: e.target.value }))
+                              }
+                              className="w-16 text-center rounded-lg bg-[#070D1E] border border-[#253C73] px-1.5 py-1 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
+                            />
+                          </div>
+                          <div className="col-span-2 text-right">
+                            <button
+                              type="button"
+                              disabled={isSaving}
+                              onClick={() => handleSaveThreshold(w)}
+                              className="px-2 py-1 rounded-lg bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#F0D283] text-[10px] font-semibold hover:bg-[#D4AF37]/25 disabled:opacity-50"
+                            >
+                              {isSaving ? '...' : '儲存'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {alerts.supplierDrafts?.length > 0 && (
+                <div className="space-y-2.5 pt-2">
+                  <p className="text-xs font-bold text-red-300">補貨警報與 WhatsApp 草稿（可即時加貨湊單）</p>
+                  {alerts.supplierDrafts.map((d) => {
+                    const live = buildDynamicDraft(d, lang === 'en' ? 'en' : 'zh');
+                    const usedIds = new Set(live.items.map((it) => String(it.wine_id)));
+                    const candidateWines = wines.filter(
+                      (w) => (w.supplier_name || '未指定供應商') === d.supplier_name && !usedIds.has(String(w.id))
+                    );
+                    const selectedAddId = addWineSelection[d.supplier_name] || candidateWines[0]?.id || '';
+
+                    return (
+                      <div key={d.supplier_name} className="rounded-xl bg-[#0D1830] border border-red-500/35 p-3 text-[11px] space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-100 truncate">{d.supplier_name}</p>
+                            <p className="text-[10px] text-slate-400">
+                              合計 {live.totalQty} 支{live.estAmount > 0 ? ` (~HK$${Math.round(live.estAmount).toLocaleString()})` : ''} · M.O.Q {live.moqLabel} · {d.credit_terms || '30 Days'}
+                            </p>
+                          </div>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 border ${
+                              live.meetsMoq
+                                ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                                : 'bg-amber-500/15 border-amber-400/40 text-amber-300'
+                            }`}
+                          >
+                            {live.meetsMoq ? '已達 MOQ' : '未達 MOQ'}
+                          </span>
+                        </div>
+
+                        <div className="space-y-1.5 bg-[#070D1E]/70 border border-[#1E3361] rounded-lg p-2">
+                          <p className="text-[10px] font-semibold text-slate-400">調整落單支數：</p>
+                          {live.items.map((it) => {
+                            const key = String(it.wine_id);
+                            return (
+                              <div key={key} className="flex items-center justify-between gap-2 text-[10px]">
+                                <div className="min-w-0">
+                                  <p className="text-slate-100 truncate">{it.wine_name}</p>
+                                  <p className="text-slate-500">
+                                    {it.unit_cost > 0 ? `HK$${Math.round(it.unit_cost)}/支` : '未填入貨價'}
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setRestockOverrides((prev) => ({
+                                        ...prev,
+                                        [d.supplier_name]: {
+                                          ...(prev[d.supplier_name] || {}),
+                                          [key]: Math.max(0, Number(it.order_qty || 0) - 1),
+                                        },
+                                      }))
+                                    }
+                                    className="w-6 h-6 rounded bg-[#142347] border border-[#2A4682] text-slate-200 font-bold"
+                                  >
+                                    -
+                                  </button>
+                                  <span className="w-7 text-center font-bold text-slate-100 tabular-nums">{it.order_qty}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setRestockOverrides((prev) => ({
+                                        ...prev,
+                                        [d.supplier_name]: {
+                                          ...(prev[d.supplier_name] || {}),
+                                          [key]: Number(it.order_qty || 0) + 1,
+                                        },
+                                      }))
+                                    }
+                                    className="w-6 h-6 rounded bg-[#142347] border border-[#2A4682] text-slate-200 font-bold"
+                                  >
+                                    +
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+
+                          {candidateWines.length > 0 && (
+                            <div className="flex items-center gap-1.5 pt-1.5 border-t border-[#1E3361]/80">
+                              <select
+                                value={selectedAddId}
+                                onChange={(e) =>
+                                  setAddWineSelection((prev) => ({ ...prev, [d.supplier_name]: e.target.value }))
+                                }
+                                className="flex-1 min-w-0 rounded-lg bg-[#0D1830] border border-[#253C73] px-2 py-1 text-[10px] text-slate-100"
+                              >
+                                {candidateWines.map((cw) => (
+                                  <option key={cw.id} value={cw.id}>
+                                    {cw.wine_name} (存:{Math.round(Number(cw.current_stock || 0))}支)
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const chosen = candidateWines.find((cw) => String(cw.id) === String(selectedAddId));
+                                  if (!chosen) return;
+                                  setExtraDraftWines((prev) => ({
+                                    ...prev,
+                                    [d.supplier_name]: [
+                                      ...(prev[d.supplier_name] || []),
+                                      {
+                                        wine_id: chosen.id,
+                                        wine_name: chosen.wine_name,
+                                        vintage: chosen.vintage,
+                                        current_stock: chosen.current_stock,
+                                        unit_cost: Number(chosen.cost_price || 0),
+                                        order_qty: 6,
+                                      },
+                                    ],
+                                  }));
+                                }}
+                                className="px-2 py-1 rounded-lg bg-sky-600/80 text-white text-[10px] font-semibold shrink-0 hover:bg-sky-500"
+                              >
+                                + 加貨
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <pre className="whitespace-pre-wrap text-slate-200 font-sans bg-[#070D1E] border border-[#1E3361] rounded-lg p-2.5 leading-relaxed">
+                          {live.draftText}
+                        </pre>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(live.draftText);
+                              setStatusMessage(`已複製 ${d.supplier_name} 落貨草稿`);
+                              if (typeof showSavedToast === 'function') showSavedToast('已複製草稿');
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-[#D4AF37] text-[#070D1E] font-semibold hover:bg-[#F0D283] transition"
+                          >
+                            {t.copyDraft}
+                          </button>
+
+                          {live.waUrl && (
+                            <a
+                              href={live.waUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600/90 text-white font-semibold hover:bg-emerald-500 transition"
+                            >
+                              開 WhatsApp 落貨 →
+                            </a>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingSupplier({
+                                supplier_id: d.supplier_id || null,
+                                supplier_name: d.supplier_name,
+                                contact_whatsapp: d.contact_whatsapp || '',
+                                credit_terms: d.credit_terms || '30 Days',
+                                moq_type: d.moq_type === 'amount' ? 'amount' : 'bottles',
+                                moq_value: String(d.moq_value ?? d.moq ?? 6),
+                              })
+                            }
+                            className="px-2.5 py-1.5 rounded-lg bg-[#142347] border border-[#2A4682] text-slate-200 font-semibold hover:text-white transition"
+                          >
+                            編輯供應商 / MOQ
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
         {activePanel === 'invoices' && (
           <div className="fixed inset-0 z-30 bg-[#070D1E] overflow-y-auto px-4 pt-5 pb-28">
             <div className="max-w-lg mx-auto space-y-3.5 text-xs">
