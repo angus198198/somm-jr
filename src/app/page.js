@@ -119,6 +119,8 @@ export default function SommJrPage() {
     items: [],
   });
   const [selectedProfitMonth, setSelectedProfitMonth] = useState('all');
+  const [stocktakeMode, setStocktakeMode] = useState(false);
+  const [stocktakeDrafts, setStocktakeDrafts] = useState({});
   const activeReport = (() => {
     const allItems = Array.isArray(report?.items) ? report.items : [];
     const monthlyList = Array.isArray(report?.monthly) ? report.monthly : [];
@@ -337,6 +339,105 @@ export default function SommJrPage() {
       setStatusMessage('網絡錯誤，更新供應商失敗');
     } finally {
       setSavingSupplier(false);
+    }
+  }
+
+  async function handleQuickStep(wine, delta) {
+    if (!workspaceId || !wine?.id || savingWineId === wine.id) return;
+    const prevStock = Number(wine.current_stock || 0);
+    if (delta < 0 && prevStock <= 0) return;
+
+    setSavingWineId(wine.id);
+    try {
+      if (delta < 0) {
+        const res = await fetch('/api/somm-jr/sales', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            workspaceId,
+            wineId: wine.id,
+            mode: 'deduct',
+            bottlesSold: Math.abs(delta),
+            note: 'quick_step_-1',
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || '扣減庫存失敗');
+        setStatusMessage(`已扣減「${wine.wine_name}」${Math.abs(delta)} 支（餘 ${Math.max(0, prevStock + delta)} 支）`);
+      } else {
+        const nextStock = Number((prevStock + delta).toFixed(2));
+        const res = await fetch('/api/somm-jr/wines', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: wine.id,
+            workspaceId,
+            current_stock: nextStock,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || '增加庫存失敗');
+        setStatusMessage(`已加回「${wine.wine_name}」${delta} 支（現有 ${nextStock} 支）`);
+      }
+      await refreshWorkspaceData(workspaceId);
+    } catch (err) {
+      setStatusMessage(err?.message || '快速微調失敗');
+    } finally {
+      setSavingWineId(null);
+    }
+  }
+
+  async function handleSaveStocktake(wine) {
+    if (!workspaceId || !wine?.id || savingWineId === wine.id) return;
+    const prevStock = Number(wine.current_stock || 0);
+    const rawCount = stocktakeDrafts[wine.id] ?? String(prevStock);
+    const actual = Math.max(0, Number(rawCount));
+    if (Number.isNaN(actual)) {
+      setStatusMessage('請輸入有效的實際支數');
+      return;
+    }
+
+    setSavingWineId(wine.id);
+    try {
+      if (actual < prevStock) {
+        const res = await fetch('/api/somm-jr/sales', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            workspaceId,
+            wineId: wine.id,
+            mode: 'stocktake',
+            countedStock: actual,
+            note: 'panel_stocktake',
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || '盤點扣減失敗');
+      } else {
+        const res = await fetch('/api/somm-jr/wines', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: wine.id,
+            workspaceId,
+            current_stock: actual,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || '盤點更新失敗');
+      }
+      const diff = Number((actual - prevStock).toFixed(2));
+      setStatusMessage(`「${wine.wine_name}」盤點已更新為 ${actual} 支（差額 ${diff >= 0 ? '+' : ''}${diff}）`);
+      setStocktakeDrafts((prev) => {
+        const next = { ...prev };
+        delete next[wine.id];
+        return next;
+      });
+      await refreshWorkspaceData(workspaceId);
+    } catch (err) {
+      setStatusMessage(err?.message || '盤點儲存失敗');
+    } finally {
+      setSavingWineId(null);
     }
   }
 
@@ -1468,7 +1569,19 @@ export default function SommJrPage() {
                   <span className="col-span-5">酒款</span>
                   <span className="col-span-2 text-right">現存</span>
                   <span className="col-span-3 text-center">紅線(支)</span>
-                  <span className="col-span-2 text-right">操作</span>
+                  <span className="col-span-2 text-right">
+                <button
+                  type="button"
+                  onClick={() => setStocktakeMode((v) => !v)}
+                  className={`px-1.5 py-0.5 rounded text-[9px] font-semibold border transition ${
+                    stocktakeMode
+                      ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                      : 'bg-[#070D1E] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/60'
+                  }`}
+                >
+                  {stocktakeMode ? '結束盤點' : '盤點模式'}
+                </button>
+              </span>
                 </div>
 
                 {wines.length === 0 ? (
@@ -1538,33 +1651,83 @@ export default function SommJrPage() {
                       )}
                           </div>
                           <div className="col-span-2 text-right">
-                            <span className={`font-bold tabular-nums ${isAlert ? 'text-red-400' : 'text-emerald-300'}`}>
-                              {Number.isInteger(stockNum) ? stockNum : stockNum.toFixed(1)}
-                            </span>
-                            <span className="text-[9px] text-slate-400 ml-0.5">支</span>
+                            <div className="inline-flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          disabled={isSaving || stockNum <= 0}
+                          onClick={() => handleQuickStep(w, -1)}
+                          className="w-5 h-5 rounded bg-[#070D1E] border border-[#253C73] text-slate-200 text-[11px] leading-none hover:border-red-400/60 disabled:opacity-35"
+                          title="快速扣減 1 支（記為 manual_sale）"
+                        >
+                          -
+                        </button>
+                        <span className={`min-w-[22px] text-center font-bold tabular-nums ${isAlert ? 'text-red-400' : 'text-emerald-300'}`}>
+                          {Number.isInteger(stockNum) ? stockNum : stockNum.toFixed(1)}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isSaving}
+                          onClick={() => handleQuickStep(w, 1)}
+                          className="w-5 h-5 rounded bg-[#070D1E] border border-[#253C73] text-slate-200 text-[11px] leading-none hover:border-emerald-400/60 disabled:opacity-35"
+                          title="快速加回 1 支"
+                        >
+                          +
+                        </button>
+                      </div>
                           </div>
-                          <div className="col-span-3 flex justify-center">
-                            <input
-                              type="number"
-                              min="0"
-                              step="1"
-                              value={draftVal}
-                              onChange={(e) =>
-                                setThresholdDrafts((prev) => ({ ...prev, [w.id]: e.target.value }))
-                              }
-                              className="w-16 text-center rounded-lg bg-[#070D1E] border border-[#253C73] px-1.5 py-1 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
-                            />
-                          </div>
-                          <div className="col-span-2 text-right">
-                            <button
-                              type="button"
-                              disabled={isSaving}
-                              onClick={() => handleSaveThreshold(w)}
-                              className="px-2 py-1 rounded-lg bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#F0D283] text-[10px] font-semibold hover:bg-[#D4AF37]/25 disabled:opacity-50"
-                            >
-                              {isSaving ? '...' : '儲存'}
-                            </button>
-                          </div>
+                          <div className="col-span-3 flex flex-col items-center justify-center gap-0.5">
+                      {stocktakeMode ? (
+                        <>
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={stocktakeDrafts[w.id] ?? String(stockNum)}
+                            onChange={(e) =>
+                              setStocktakeDrafts((prev) => ({ ...prev, [w.id]: e.target.value }))
+                            }
+                            className="w-16 text-center rounded-lg bg-[#070D1E] border border-amber-400/60 px-1.5 py-1 text-xs text-amber-100 focus:outline-none focus:border-amber-300"
+                            title="輸入實際盤點支數"
+                          />
+                          {(() => {
+                            const typed = Number(stocktakeDrafts[w.id] ?? stockNum);
+                            if (Number.isNaN(typed)) return null;
+                            const diff = Number((typed - stockNum).toFixed(1));
+                            if (diff === 0) return null;
+                            return (
+                              <span className={`text-[9px] tabular-nums ${diff < 0 ? 'text-red-300' : 'text-emerald-300'}`}>
+                                差額 {diff > 0 ? `+${diff}` : diff}
+                              </span>
+                            );
+                          })()}
+                        </>
+                      ) : (
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={draftVal}
+                          onChange={(e) =>
+                            setThresholdDrafts((prev) => ({ ...prev, [w.id]: e.target.value }))
+                          }
+                          className="w-16 text-center rounded-lg bg-[#070D1E] border border-[#253C73] px-1.5 py-1 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
+                        />
+                      )}
+                    </div>
+                    <div className="col-span-2 text-right">
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => (stocktakeMode ? handleSaveStocktake(w) : handleSaveThreshold(w))}
+                        className={`px-2 py-1 rounded-lg border text-[10px] font-semibold disabled:opacity-50 ${
+                          stocktakeMode
+                            ? 'bg-amber-500/15 border-amber-400/50 text-amber-200 hover:bg-amber-500/25'
+                            : 'bg-[#D4AF37]/15 border-[#D4AF37]/40 text-[#F0D283] hover:bg-[#D4AF37]/25'
+                        }`}
+                      >
+                        {isSaving ? '...' : stocktakeMode ? '盤點' : '儲存'}
+                      </button>
+                    </div>
                         </div>
                       );
                     })}
