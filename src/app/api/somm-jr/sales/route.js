@@ -71,7 +71,33 @@ export async function GET(request) {
       }
     );
 
-    return NextResponse.json({ summary, items });
+    let monthly = [];
+    try {
+      const monthlyRes = await queryNeon(
+        `SELECT
+           TO_CHAR(DATE_TRUNC('month', created_at), 'YYYY-MM') AS month,
+           COALESCE(SUM(CASE WHEN qty_delta < 0 THEN ABS(qty_delta) ELSE 0 END), 0)::numeric AS bottles_sold,
+           COALESCE(SUM(CASE WHEN qty_delta < 0 THEN ABS(qty_delta) * COALESCE(unit_price_snapshot, 0) ELSE 0 END), 0)::numeric AS revenue,
+           COALESCE(SUM(CASE WHEN qty_delta < 0 THEN ABS(qty_delta) * (COALESCE(unit_price_snapshot, 0) - COALESCE(unit_cost_snapshot, 0)) ELSE 0 END), 0)::numeric AS profit
+         FROM somm_jr.stock_movements
+         WHERE workspace_id = $1
+           AND qty_delta < 0
+         GROUP BY DATE_TRUNC('month', created_at)
+         ORDER BY DATE_TRUNC('month', created_at) ASC`,
+        [workspaceId]
+      );
+      monthly = monthlyRes.rows.map((r) => ({
+        month: r.month,
+        bottlesSold: Number(r.bottles_sold || 0),
+        revenue: Number(r.revenue || 0),
+        profit: Number(r.profit || 0),
+      }));
+    } catch (e) {
+      console.warn('monthly profit query skipped:', e?.message);
+      monthly = [];
+    }
+
+    return NextResponse.json({ summary, items, monthly });
   } catch (err) {
     console.error('GET /api/somm-jr/sales error:', err);
     return NextResponse.json({ error: '讀取利潤報表失敗' }, { status: 500 });

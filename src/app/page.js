@@ -114,7 +114,7 @@ export default function SommJrPage() {
   const [workspace, setWorkspace] = useState(null);
   const [wines, setWines] = useState([]);
   const [invoices, setInvoices] = useState([]);
-  const [report, setReport] = useState({
+  const [report, setReport] = useState({ monthly: [],
     summary: { totalSoldBottles: 0, totalGrossProfit: 0, redAlertCount: 0 },
     items: [],
   });
@@ -1781,7 +1781,81 @@ export default function SommJrPage() {
           </div>
         )}
         {activePanel === 'report' && (
-          <section className="rounded-2xl bg-[#0D1830]/95 border border-[#D4AF37]/40 p-4 space-y-3.5 text-xs mb-20">
+          <section className="fixed inset-0 z-30 bg-[#070D1E] overflow-y-auto px-4 pt-5 pb-28">
+            <div className="max-w-lg mx-auto space-y-3.5 text-xs mb-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-bold text-base text-[#F0D283]">每月利潤圖表</h2>
+                  <p className="text-[11px] text-slate-400">{workspace?.restaurant_name || workspace?.name || 'Somm Jr.'}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActivePanel('home')}
+                  className="px-3 py-1.5 rounded-lg bg-[#142347] border border-[#2A4682] text-slate-200 font-semibold text-[11px] hover:text-white transition shrink-0"
+                >
+                  返回主頁
+                </button>
+              </div>
+
+              <div className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] p-3.5 space-y-3">
+                {(() => {
+                  const monthlyList = Array.isArray(report?.monthly) ? report.monthly : [];
+                  if (monthlyList.length === 0) {
+                    return (
+                      <p className="text-slate-400 text-center py-6 text-[11px]">
+                        暫時未有每月銷量紀錄（記銷量後會自動畫出每月利潤柱狀圖）。
+                      </p>
+                    );
+                  }
+                  const maxProfit = Math.max(
+                    1,
+                    ...monthlyList.map((m) => Math.max(0, Number(m.profit || 0)))
+                  );
+                  return (
+                    <div className="space-y-3">
+                      <div className="flex items-end gap-2.5 h-40 pt-4 px-1 border-b border-[#1E3361]">
+                        {monthlyList.map((m) => {
+                          const profitNum = Number(m.profit || 0);
+                          const barPct = profitNum > 0 ? Math.max(8, Math.round((profitNum / maxProfit) * 100)) : 4;
+                          return (
+                            <div key={m.month} className="flex-1 flex flex-col items-center justify-end gap-1 min-w-0">
+                              <span className={`text-[9px] font-bold tabular-nums ${profitNum < 0 ? 'text-red-400' : 'text-[#F0D283]'}`}>
+                                ${Math.round(profitNum).toLocaleString()}
+                              </span>
+                              <div
+                                className={`w-full max-w-[36px] rounded-t-md transition-all ${
+                                  profitNum < 0 ? 'bg-red-500/80' : 'bg-gradient-to-t from-[#B88F28] to-[#F0D283]'
+                                }`}
+                                style={{ height: `${barPct}%` }}
+                                title={`${m.month} 利潤 HK$${Math.round(profitNum).toLocaleString()}`}
+                              />
+                              <span className="text-[9px] text-slate-400 pb-1">{String(m.month).slice(5)}月</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="divide-y divide-[#1E3361]/80 text-[11px]">
+                        {monthlyList.map((m) => {
+                          const rev = Number(m.revenue || 0);
+                          const prof = Number(m.profit || 0);
+                          const margin = rev > 0 ? ((prof / rev) * 100).toFixed(1) : '0.0';
+                          return (
+                            <div key={`row-${m.month}`} className="flex items-center justify-between py-1.5 gap-2">
+                              <span className="font-semibold text-slate-200">{m.month}</span>
+                              <span className="text-slate-400">售 {Math.round(Number(m.bottlesSold || 0))} 支 · 營 HK${Math.round(rev).toLocaleString()}</span>
+                              <span className="font-bold text-emerald-300 tabular-nums">
+                                利 HK${Math.round(prof).toLocaleString()} ({margin}%)
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="font-bold text-sm text-[#F0D283]">{t.reportTitle}</p>
