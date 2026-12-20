@@ -1,5 +1,6 @@
 'use client';
 import AuthSwitchModal from '@/components/AuthSwitchModal';
+import SommPitchCardModal from '@/components/SommPitchCardModal';
 
 import { useEffect, useState, useCallback } from 'react';
 import { prepareInvoiceUpload } from '@/lib/compress-upload';
@@ -127,6 +128,7 @@ export default function SommJrPage() {
   const [stocktakeDrafts, setStocktakeDrafts] = useState({});
   const [editingWine, setEditingWine] = useState(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [showPitchModal, setShowPitchModal] = useState(false);
   const [archivedWines, setArchivedWines] = useState([]);
   const [suppliersList, setSuppliersList] = useState([]);
   const [stockSearch, setStockSearch] = useState('');
@@ -1897,6 +1899,13 @@ export default function SommJrPage() {
                       >
                         {showArchived ? '收起已下架' : '已下架'}
                       </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowPitchModal(true)}
+                      className="px-2 py-1.5 rounded-lg text-[11px] font-bold border bg-[#D4AF37]/15 border-[#D4AF37]/50 text-[#F0D283] hover:bg-[#D4AF37]/25 transition shrink-0"
+                    >
+                      🍷 今日推銷卡
+                    </button>
                       {(stockSearch || stockCategory !== 'All' || stockLowOnly) && (
                         <button
                           type="button"
@@ -3091,6 +3100,13 @@ export default function SommJrPage() {
               >
                 匯出 CSV
               </button>
+              <button
+                type="button"
+                onClick={() => setShowPitchModal(true)}
+                className="px-2.5 py-1.5 rounded-lg bg-violet-500/20 border border-violet-400/50 text-[11px] font-bold text-violet-200 hover:bg-violet-500/30 transition shrink-0"
+              >
+                🍷 生成推銷卡
+              </button>
             </div>
 
             <div className="grid grid-cols-3 gap-2 text-center">
@@ -3505,6 +3521,15 @@ export default function SommJrPage() {
           </section>
         )}
       </main>
+
+      <SommPitchCardModal
+        open={showPitchModal}
+        onClose={() => setShowPitchModal(false)}
+        workspace={workspace}
+        wines={wines}
+        deadStock={report?.deadStock}
+        lang={lang}
+      />
 
       <nav className="fixed bottom-0 inset-x-0 z-40 bg-[#0A1329]/95 backdrop-blur-md border-t border-[#D4AF37]/25 shadow-[0_-8px_24px_rgba(0,0,0,0.45)] pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <div className="max-w-md mx-auto grid grid-cols-5 px-1 pt-1.5 text-[10px] text-center">
