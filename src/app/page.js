@@ -2618,16 +2618,28 @@ export default function SommJrPage() {
                                 </svg>
                               </button>
                             ) : (
-                              <span
-                                title="此發票未上載單據圖片"
-                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#070D1E] border border-[#1E3361] text-slate-600"
+                              <label
+                                title="補上載單據（圖片 / PDF）"
+                                className={`inline-flex items-center justify-center gap-0.5 px-1.5 h-8 rounded-lg border text-[10px] font-semibold transition cursor-pointer ${
+                                  uploadingReceiptInvoiceId === inv.id
+                                    ? 'bg-amber-500/20 border-amber-400/50 text-amber-200 opacity-70 pointer-events-none'
+                                    : 'bg-[#070D1E] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/60 hover:text-[#F0D283]'
+                                }`}
                               >
-                                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                                  <polyline points="14 2 14 8 20 8" />
-                                  <line x1="9" y1="15" x2="15" y2="15" />
+                                <input
+                                  type="file"
+                                  accept="image/*,application/pdf"
+                                  className="hidden"
+                                  disabled={uploadingReceiptInvoiceId === inv.id}
+                                  onChange={(e) => handleSupplementReceipt(inv, e)}
+                                />
+                                <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                  <polyline points="17 8 12 3 7 8" />
+                                  <line x1="12" y1="3" x2="12" y2="15" />
                                 </svg>
-                              </span>
+                                <span>{uploadingReceiptInvoiceId === inv.id ? '上傳中' : '補單'}</span>
+                              </label>
                             )}
                           </div>
                         </div>
