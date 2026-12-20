@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import GoldBottleLoader from '@/components/GoldBottleLoader';
 
 const SCENARIOS = [
   { key: 'dinner', zh: '晚餐開檔', en: 'Dinner', tagEn: "TONIGHT'S FOCUS" },
@@ -1104,7 +1105,9 @@ export default function SommPitchCardModal({
   if (!open) return null;
 
   return (
-    <div
+    <>
+      <GoldBottleLoader show={aiLoading} message={cardLang === 'en' ? 'Polishing talking points…' : 'AI 潤飾推銷話術中…'} />
+      <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4"
       onClick={onClose}
     >
@@ -1440,5 +1443,6 @@ export default function SommPitchCardModal({
         </div>
       </div>
     </div>
+    </>
   );
 }

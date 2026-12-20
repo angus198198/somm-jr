@@ -40,6 +40,7 @@ function getBtgStats(costPrice, btgPrice, gpb) {
 
 import { useEffect, useState, useCallback } from 'react';
 import { prepareInvoiceUpload } from '@/lib/compress-upload';
+import GoldBottleLoader from '@/components/GoldBottleLoader';
 
 const COPY = {
   zh: {
@@ -49,8 +50,8 @@ const COPY = {
     profit: '本月利潤',
     stockValue: '庫存總值',
     redAlert: '紅線補貨',
-    scanTitle: '影發票入貨',
-    scanDesc: '手機拍照 / PDF 先壓縮，再確認入貨寫入 Neon',
+    scanTitle: '發票上傳',
+    scanDesc: '手機拍照或上載PDF',
     salesTitle: '記銷量 / 每日盤點',
     salesDesc: '逐支扣減或快速盤點反推',
     stockTitle: '酒單庫存與紅線',
@@ -91,8 +92,8 @@ const COPY = {
     profit: 'Monthly Profit',
     stockValue: 'Stock Value',
     redAlert: 'Red Alerts',
-    scanTitle: 'Scan Invoice',
-    scanDesc: 'Compress photo/PDF locally, confirm stock-in to Neon',
+    scanTitle: 'Upload Invoice',
+    scanDesc: 'Take a photo or upload PDF',
     salesTitle: 'Log Sales / Stocktake',
     salesDesc: 'Deduct bottles or quick count',
     stockTitle: 'Wine Stock & Alerts',
@@ -240,6 +241,17 @@ export default function SommJrPage() {
   const [editingPriceVal, setEditingPriceVal] = useState('');
   const [savingPrice, setSavingPrice] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [busyCount, setBusyCount] = useState(0);
+  const [busyMessage, setBusyMessage] = useState('處理中，請稍候…');
+  const [invoicePage, setInvoicePage] = useState(1);
+  const [stockPage, setStockPage] = useState(1);
+  const beginBusy = useCallback((msg = '處理中，請稍候…') => {
+    setBusyMessage(msg);
+    setBusyCount((c) => c + 1);
+  }, []);
+  const endBusy = useCallback(() => {
+    setBusyCount((c) => Math.max(0, c - 1));
+  }, []);
 
   const [phoneInput, setPhoneInput] = useState('');
   const [nameInput, setNameInput] = useState('');
@@ -358,6 +370,9 @@ export default function SommJrPage() {
   }
 
   async function handleSaveSupplier() {
+    /*__loader:handleSaveSupplier__*/
+    beginBusy('儲存供應商設定中…');
+    try {
     if (!workspace?.id || !editingSupplier) return;
     setSavingSupplier(true);
     setSupplierSaveError('');
@@ -391,6 +406,10 @@ export default function SommJrPage() {
       setStatusMessage('網絡錯誤，更新供應商失敗');
     } finally {
       setSavingSupplier(false);
+    }
+  
+    } finally {
+      endBusy();
     }
   }
 
@@ -901,6 +920,9 @@ export default function SommJrPage() {
   }, [refreshWorkspaceData, lang]);
 
   async function handleRegisterOrLoad(e) {
+    /*__loader:handleRegisterOrLoad__*/
+    beginBusy('讀取餐廳工作區中…');
+    try {
     e.preventDefault();
     const res = await fetch('/api/somm-jr/workspace', {
       method: 'POST',
@@ -923,9 +945,16 @@ export default function SommJrPage() {
     setShowSwitchModal(false);
     setStatusMessage(`已連線：${data.activeWorkspace.restaurant_name}`);
     await refreshWorkspaceData(data.activeWorkspace.id);
+  
+    } finally {
+      endBusy();
+    }
   }
 
   async function handleSoftDeleteCurrent() {
+    /*__loader:handleSoftDeleteCurrent__*/
+    beginBusy('處理餐廳狀態中…');
+    try {
     if (!user?.id || !workspace?.id) return;
     const res = await fetch('/api/somm-jr/workspace', {
       method: 'POST',
@@ -946,9 +975,16 @@ export default function SommJrPage() {
     setInvoices([]);
     setShowSwitchModal(false);
     setStatusMessage(`已軟刪除「${data.removedWorkspace.restaurant_name}」，Neon 歷程已保留`);
+  
+    } finally {
+      endBusy();
+    }
   }
 
   async function handleCreateWorkspace() {
+    /*__loader:handleCreateWorkspace__*/
+    beginBusy('建立新餐廳工作區中…');
+    try {
     if (!user?.id || !restaurantInput.trim()) {
       setStatusMessage('請先輸入新餐廳名稱');
       return;
@@ -986,9 +1022,16 @@ export default function SommJrPage() {
     setShowSwitchModal(false);
     setStatusMessage(`已切換至：${data.activeWorkspace.restaurant_name}`);
     await refreshWorkspaceData(data.activeWorkspace.id);
+  
+    } finally {
+      endBusy();
+    }
   }
 
   async function handleInvoiceFileChange(e) {
+    /*__loader:handleInvoiceFileChange__*/
+    beginBusy('壓縮及 AI 辨識發票中…');
+    try {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
@@ -1074,9 +1117,16 @@ export default function SommJrPage() {
     } catch (err) {
       setStatusMessage(err.message || '壓縮或 OCR 失敗');
     }
+  
+    } finally {
+      endBusy();
+    }
   }
 
     async function handleQuickAddWine() {
+    /*__loader:handleQuickAddWine__*/
+    beginBusy('新增酒款資料中…');
+    try {
     if (!workspace?.id || !newWineName.trim()) {
       setStatusMessage('請先連接餐廳並輸入新酒名稱');
       return;
@@ -1119,9 +1169,16 @@ export default function SommJrPage() {
     setNewWineCost('');
     setShowAddWine(false);
     setStatusMessage(`已新增酒款：${newWineName.trim()}`);
+  
+    } finally {
+      endBusy();
+    }
   }
 
   async function handleConfirmInvoice(e) {
+    /*__loader:handleConfirmInvoice__*/
+    beginBusy('確認發票入貨寫入中…');
+    try {
     e.preventDefault();
     if (!workspace?.id) {
       setStatusMessage('請先連接餐廳');
@@ -1270,10 +1327,17 @@ export default function SommJrPage() {
     } finally {
       setLoading(false);
     }
+  
+    } finally {
+      endBusy();
+    }
   }
 
 
   async function handleRecordSale(e) {
+    /*__loader:handleRecordSale__*/
+    beginBusy('記錄扣數／盤點中…');
+    try {
     e.preventDefault();
     if (!workspace?.id || !saleWineId) return;
 
@@ -1336,9 +1400,16 @@ export default function SommJrPage() {
     setStatusMessage(`已更新庫存：${prevTxt} → ${nextTxt}（${profitTxt}）`);
     showSavedToast('已更新');
     await refreshWorkspaceData(workspace.id);
+  
+    } finally {
+      endBusy();
+    }
   }
 
   async function handleImportCsv(e) {
+    /*__loader:handleImportCsv__*/
+    beginBusy('匯入 CSV 酒單中…');
+    try {
     const file = e.target.files?.[0];
     if (!file || !workspace?.id) return;
     const text = await file.text();
@@ -1359,6 +1430,10 @@ export default function SommJrPage() {
     }
     setStatusMessage(`成功匯入／更新 ${data.importedCount} 款酒`);
     await refreshWorkspaceData(workspace.id);
+  
+    } finally {
+      endBusy();
+    }
   }
 
   function handleExportTemplate() {
@@ -1381,6 +1456,51 @@ export default function SommJrPage() {
     (sum, w) => sum + Number(w.current_stock || 0) * Number(w.cost_price || 0),
     0
   );
+
+    useEffect(() => {
+    setStockPage(1);
+  }, [stockSearch, stockCategory, stockLowOnly]);
+
+  useEffect(() => {
+    if (activePanel === 'home') {
+      document.body.style.overflow = '';
+      return;
+    }
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [activePanel]);
+
+  const isGlobalBusy =
+    busyCount > 0 ||
+    loading ||
+    loadingArchived ||
+    Boolean(savingWineId) ||
+    Boolean(clearingWineId) ||
+    Boolean(receivingInvoiceId) ||
+    Boolean(uploadingReceiptInvoiceId) ||
+    Boolean(togglingPromoWineId);
+
+  const globalBusyMessage =
+    busyCount > 0
+      ? busyMessage
+      : uploadingReceiptInvoiceId
+        ? '壓縮及上載單據中…'
+        : receivingInvoiceId
+          ? '收貨入庫處理中…'
+          : clearingWineId
+            ? '清空開瓶報損中…'
+            : togglingPromoWineId
+              ? '更新促銷狀態中…'
+              : savingWineId
+                ? '儲存更新中…'
+                : loadingArchived
+                  ? '讀取已下架酒款中…'
+                  : loading
+                    ? '同步最新資料中…'
+                    : '處理中，請稍候…';
 
   return (
     <div className="min-h-screen bg-[#070D1E] text-slate-100 pb-24">
@@ -1470,8 +1590,8 @@ export default function SommJrPage() {
               <p className="text-base font-bold text-[#F0D283]">{t.scanTitle}</p>
               <p className="text-xs text-slate-300 mt-0.5">{t.scanDesc}</p>
             </div>
-            <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-[#D4AF37] text-[#070D1E]">
-              OCR
+            <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-[#D4AF37] text-[#070D1E] shrink-0 whitespace-nowrap">
+              {lang === 'en' ? 'Photo / Upload' : '拍照或上傳'}
             </span>
           </div>
           <input
@@ -2119,7 +2239,7 @@ export default function SommJrPage() {
               )}
             </section>
         {activePanel === 'stock' && (
-          <div className="fixed inset-0 z-30 bg-[#070D1E] overflow-y-auto px-4 pt-5 pb-28">
+          <div id="stock-panel-scroll" className="fixed inset-0 z-30 bg-[#070D1E] overflow-y-auto px-4 pt-5 pb-28">
             <div className="max-w-lg mx-auto space-y-3.5 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <div>
@@ -2299,7 +2419,15 @@ export default function SommJrPage() {
                         );
                       }
 
-                      return filteredStockWines.map((w) => {
+                      const stockPerPage = 10;
+                      const totalStockPages = Math.max(1, Math.ceil(filteredStockWines.length / stockPerPage));
+                      const safeStockPage = Math.min(stockPage, totalStockPages);
+                      const stockStartIdx = (safeStockPage - 1) * stockPerPage;
+                      const pagedStockWines = filteredStockWines.slice(stockStartIdx, stockStartIdx + stockPerPage);
+
+                      return (
+                        <>
+                          {pagedStockWines.map((w) => {
                       const stockNum = Number(w.current_stock || 0);
                       const thresholdNum = Number(w.reorder_threshold ?? 0);
                       const isAlert = stockNum <= 0 || stockNum <= thresholdNum;
@@ -2595,7 +2723,68 @@ export default function SommJrPage() {
                     )}
                   </div>
                       );
-                    });
+                    })}
+                          {totalStockPages > 1 && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-[#0A1328] border-t border-[#1E3361] text-[10px]">
+                              <span className="text-slate-400 tabular-nums">
+                                第 <strong className="text-[#F0D283]">{safeStockPage}</strong> / {totalStockPages} 頁 · 共 {filteredStockWines.length} 款
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={safeStockPage <= 1}
+                                  onClick={() => {
+                                    setStockPage(Math.max(1, safeStockPage - 1));
+                                    document.getElementById('stock-panel-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
+                                  }}
+                                  className="px-2 py-1 rounded-md border border-[#253C73] bg-[#070D1E] text-slate-200 hover:border-[#D4AF37]/60 disabled:opacity-35 disabled:cursor-not-allowed"
+                                >
+                                  上一頁
+                                </button>
+                                {Array.from({ length: totalStockPages }, (_, idx) => idx + 1)
+                                  .filter((pg) => pg === 1 || pg === totalStockPages || Math.abs(pg - safeStockPage) <= 1)
+                                  .reduce((acc, pg, i, arr) => {
+                                    if (i > 0 && pg - arr[i - 1] > 1) acc.push(`sgap-${pg}`);
+                                    acc.push(pg);
+                                    return acc;
+                                  }, [])
+                                  .map((item) =>
+                                    typeof item === 'string' ? (
+                                      <span key={item} className="px-1 text-slate-500">…</span>
+                                    ) : (
+                                      <button
+                                        key={item}
+                                        type="button"
+                                        onClick={() => {
+                                          setStockPage(item);
+                                          document.getElementById('stock-panel-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
+                                        }}
+                                        className={`min-w-[24px] px-1.5 py-1 rounded-md border font-semibold tabular-nums transition ${
+                                          item === safeStockPage
+                                            ? 'bg-[#D4AF37] border-[#D4AF37] text-[#070D1E]'
+                                            : 'border-[#253C73] bg-[#070D1E] text-slate-300 hover:border-[#D4AF37]/50'
+                                        }`}
+                                      >
+                                        {item}
+                                      </button>
+                                    )
+                                  )}
+                                <button
+                                  type="button"
+                                  disabled={safeStockPage >= totalStockPages}
+                                  onClick={() => {
+                                    setStockPage(Math.min(totalStockPages, safeStockPage + 1));
+                                    document.getElementById('stock-panel-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
+                                  }}
+                                  className="px-2 py-1 rounded-md border border-[#253C73] bg-[#070D1E] text-slate-200 hover:border-[#D4AF37]/60 disabled:opacity-35 disabled:cursor-not-allowed"
+                                >
+                                  下一頁
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      );
                     })()}
                   </div>
                 )}
@@ -2908,7 +3097,7 @@ export default function SommJrPage() {
           </div>
         )}
         {activePanel === 'invoices' && (
-          <div className="fixed inset-0 z-30 bg-[#070D1E] overflow-y-auto px-4 pt-5 pb-28">
+          <div id="invoices-panel-scroll" className="fixed inset-0 z-30 bg-[#070D1E] overflow-y-auto px-4 pt-5 pb-28">
             <div className="max-w-lg mx-auto space-y-3.5 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <div>
@@ -3003,7 +3192,7 @@ export default function SommJrPage() {
                     </div>
 
                     {showPriceCreepDetail && (
-                      <div className="divide-y divide-rose-400/15 max-h-64 overflow-y-auto">
+                      <div className="divide-y divide-rose-400/15">
                         {filteredCreep.length === 0 ? (
                           <p className="px-3 py-3 text-[10px] text-slate-400 text-center">
                             目前篩選門檻（≥{creepMinPct}%）下無加價酒款。
@@ -3118,7 +3307,16 @@ export default function SommJrPage() {
               );
             })()}
             
-                    {invoices.map((inv) => {
+                    {(() => {
+                      const invPerPage = 10;
+                      const totalInvPages = Math.max(1, Math.ceil(invoices.length / invPerPage));
+                      const safeInvPage = Math.min(invoicePage, totalInvPages);
+                      const invStartIdx = (safeInvPage - 1) * invPerPage;
+                      const pagedInvoices = invoices.slice(invStartIdx, invStartIdx + invPerPage);
+
+                      return (
+                        <>
+                          {pagedInvoices.map((inv) => {
                       const invDate = inv.invoice_date ? String(inv.invoice_date).slice(0, 10) : '-';
                       const dueDate = inv.due_date ? String(inv.due_date).slice(0, 10) : null;
                       const invCreepItems = (Array.isArray(alerts?.priceCreepAlerts) ? alerts.priceCreepAlerts : []).filter(
@@ -3207,6 +3405,68 @@ export default function SommJrPage() {
                         </div>
                       );
                     })}
+                          {totalInvPages > 1 && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-[#0A1328] border-t border-[#1E3361] text-[10px]">
+                              <span className="text-slate-400 tabular-nums">
+                                第 <strong className="text-[#F0D283]">{safeInvPage}</strong> / {totalInvPages} 頁 · 共 {invoices.length} 張
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={safeInvPage <= 1}
+                                  onClick={() => {
+                                    setInvoicePage(Math.max(1, safeInvPage - 1));
+                                    document.getElementById('invoices-panel-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
+                                  }}
+                                  className="px-2 py-1 rounded-md border border-[#253C73] bg-[#070D1E] text-slate-200 hover:border-[#D4AF37]/60 disabled:opacity-35 disabled:cursor-not-allowed"
+                                >
+                                  上一頁
+                                </button>
+                                {Array.from({ length: totalInvPages }, (_, idx) => idx + 1)
+                                  .filter((pg) => pg === 1 || pg === totalInvPages || Math.abs(pg - safeInvPage) <= 1)
+                                  .reduce((acc, pg, i, arr) => {
+                                    if (i > 0 && pg - arr[i - 1] > 1) acc.push(`igap-${pg}`);
+                                    acc.push(pg);
+                                    return acc;
+                                  }, [])
+                                  .map((item) =>
+                                    typeof item === 'string' ? (
+                                      <span key={item} className="px-1 text-slate-500">…</span>
+                                    ) : (
+                                      <button
+                                        key={item}
+                                        type="button"
+                                        onClick={() => {
+                                          setInvoicePage(item);
+                                          document.getElementById('invoices-panel-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
+                                        }}
+                                        className={`min-w-[24px] px-1.5 py-1 rounded-md border font-semibold tabular-nums transition ${
+                                          item === safeInvPage
+                                            ? 'bg-[#D4AF37] border-[#D4AF37] text-[#070D1E]'
+                                            : 'border-[#253C73] bg-[#070D1E] text-slate-300 hover:border-[#D4AF37]/50'
+                                        }`}
+                                      >
+                                        {item}
+                                      </button>
+                                    )
+                                  )}
+                                <button
+                                  type="button"
+                                  disabled={safeInvPage >= totalInvPages}
+                                  onClick={() => {
+                                    setInvoicePage(Math.min(totalInvPages, safeInvPage + 1));
+                                    document.getElementById('invoices-panel-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
+                                  }}
+                                  className="px-2 py-1 rounded-md border border-[#253C73] bg-[#070D1E] text-slate-200 hover:border-[#D4AF37]/60 disabled:opacity-35 disabled:cursor-not-allowed"
+                                >
+                                  下一頁
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -3893,6 +4153,8 @@ export default function SommJrPage() {
           </section>
         )}
       </main>
+
+      <GoldBottleLoader show={isGlobalBusy} message={globalBusyMessage} />
 
       <SommPitchCardModal
         open={showPitchModal}
