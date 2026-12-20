@@ -2,11 +2,15 @@ import { NextResponse } from 'next/server';
 import { queryNeon } from '@/lib/neon';
 
 async function ensureSupplierMoqColumns() {
-  await queryNeon(
-    `ALTER TABLE somm_jr.suppliers
-       ADD COLUMN IF NOT EXISTS moq_type VARCHAR(16) DEFAULT 'bottles',
-       ADD COLUMN IF NOT EXISTS moq_value NUMERIC(12,2) DEFAULT NULL`
-  );
+  try {
+    await queryNeon(
+      `ALTER TABLE somm_jr.suppliers
+         ADD COLUMN IF NOT EXISTS moq_type VARCHAR(16) DEFAULT 'bottles',
+         ADD COLUMN IF NOT EXISTS moq_value NUMERIC(12,2) DEFAULT NULL`
+    );
+  } catch (e) {
+    console.warn('ensureSupplierMoqColumns skipped:', e?.message);
+  }
 }
 
 export async function GET(request) {
@@ -81,6 +85,6 @@ export async function PATCH(request) {
     return NextResponse.json({ supplier: res.rows[0] || null });
   } catch (err) {
     console.error('PATCH /api/somm-jr/suppliers error:', err);
-    return NextResponse.json({ error: '更新供應商設定失敗' }, { status: 500 });
+    return NextResponse.json({ error: err?.message || '更新供應商設定失敗' }, { status: 500 });
   }
 }
