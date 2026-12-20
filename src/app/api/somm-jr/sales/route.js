@@ -75,15 +75,16 @@ export async function GET(request) {
     try {
       const monthlyRes = await queryNeon(
         `SELECT
-           TO_CHAR(DATE_TRUNC('month', occurred_at), 'YYYY-MM') AS month,
-           COALESCE(SUM(CASE WHEN qty_delta < 0 THEN ABS(qty_delta) ELSE 0 END), 0)::numeric AS bottles_sold,
-           COALESCE(SUM(CASE WHEN qty_delta < 0 THEN ABS(qty_delta) * COALESCE(unit_price_snapshot, 0) ELSE 0 END), 0)::numeric AS revenue,
-           COALESCE(SUM(CASE WHEN qty_delta < 0 THEN ABS(qty_delta) * (COALESCE(unit_price_snapshot, 0) - COALESCE(unit_cost_snapshot, 0)) ELSE 0 END), 0)::numeric AS profit
-         FROM somm_jr.stock_movements
-         WHERE workspace_id = $1
-           AND qty_delta < 0
-         GROUP BY DATE_TRUNC('month', occurred_at)
-         ORDER BY DATE_TRUNC('month', occurred_at) ASC`,
+           TO_CHAR(DATE_TRUNC('month', sm.occurred_at), 'YYYY-MM') AS month,
+           COALESCE(SUM(CASE WHEN sm.qty_delta < 0 THEN ABS(sm.qty_delta) ELSE 0 END), 0)::numeric AS bottles_sold,
+           COALESCE(SUM(CASE WHEN sm.qty_delta < 0 THEN ABS(sm.qty_delta) * COALESCE(w.menu_price, sm.unit_price_snapshot, 0) ELSE 0 END), 0)::numeric AS revenue,
+           COALESCE(SUM(CASE WHEN sm.qty_delta < 0 THEN ABS(sm.qty_delta) * (COALESCE(w.menu_price, sm.unit_price_snapshot, 0) - COALESCE(w.cost_price, sm.unit_cost_snapshot, 0)) ELSE 0 END), 0)::numeric AS profit
+         FROM somm_jr.stock_movements sm
+         LEFT JOIN somm_jr.wines w ON w.id = sm.wine_id
+         WHERE sm.workspace_id = $1
+           AND sm.qty_delta < 0
+         GROUP BY DATE_TRUNC('month', sm.occurred_at)
+         ORDER BY DATE_TRUNC('month', sm.occurred_at) ASC`,
         [workspaceId]
       );
       monthly = monthlyRes.rows.map((r) => ({

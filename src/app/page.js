@@ -1939,23 +1939,6 @@ export default function SommJrPage() {
                           })()}
                         </div>
                       </div>
-
-                      <div className="divide-y divide-[#1E3361]/80 text-[11px]">
-                        {filteredList.map((m) => {
-                          const rev = Number(m.revenue || 0);
-                          const prof = Number(m.profit || 0);
-                          const margin = rev > 0 ? ((prof / rev) * 100).toFixed(1) : '0.0';
-                          return (
-                            <div key={`row-${m.month}`} className="flex items-center justify-between py-1.5 gap-2">
-                              <span className="font-semibold text-slate-200">{m.month}</span>
-                              <span className="text-slate-400">售 {Math.round(Number(m.bottlesSold || 0))} 支 · 營 HK${Math.round(rev).toLocaleString()}</span>
-                              <span className="font-bold text-emerald-300 tabular-nums">
-                                利 HK${Math.round(prof).toLocaleString()} ({margin}%)
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
                     </div>
                   );
                 })()}
