@@ -1039,6 +1039,92 @@ export default function SommJrPage() {
           ))}
         </section>
 
+        {activePanel === 'invoices' && (
+          <div className="fixed inset-0 z-30 bg-[#070D1E] overflow-y-auto px-4 pt-5 pb-28">
+            <div className="max-w-lg mx-auto space-y-3.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-bold text-base text-[#F0D283]">發票入貨紀錄</h2>
+                  <p className="text-[11px] text-slate-400">{workspace?.name || 'Somm Jr.'}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActivePanel('home')}
+                  className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-[#070D1E] font-bold text-[11px] hover:bg-[#F0D283] transition shrink-0"
+                >
+                  + 影新發票
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-center">
+                <div className="rounded-xl bg-[#0D1830] border border-[#1E3361] p-2.5">
+                  <p className="text-[10px] text-slate-400">已存發票</p>
+                  <p className="text-base font-bold text-slate-100 mt-0.5">{invoices.length}</p>
+                </div>
+                <div className="rounded-xl bg-[#0D1830] border border-[#D4AF37]/30 p-2.5">
+                  <p className="text-[10px] text-slate-400">總入貨支數</p>
+                  <p className="text-base font-bold text-[#F0D283] mt-0.5">
+                    {invoices.reduce((sum, inv) => sum + Number(inv.total_bottles || 0), 0).toLocaleString()}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] overflow-hidden">
+                <div className="grid grid-cols-12 gap-2 px-3 py-2 bg-[#0A1328] border-b border-[#1E3361] text-[10px] font-semibold text-slate-400">
+                  <span className="col-span-5">供應商 / 發票號碼</span>
+                  <span className="col-span-3">日期</span>
+                  <span className="col-span-2 text-right">數量</span>
+                  <span className="col-span-2 text-right">單據</span>
+                </div>
+
+                {invoices.length === 0 ? (
+                  <p className="text-slate-400 text-center py-8">暫時未有發票紀錄，撳右上「+ 影新發票」開始入貨。</p>
+                ) : (
+                  <div className="divide-y divide-[#1E3361]/80">
+                    {invoices.map((inv) => {
+                      const invDate = inv.invoice_date ? String(inv.invoice_date).slice(0, 10) : '-';
+                      const dueDate = inv.due_date ? String(inv.due_date).slice(0, 10) : null;
+                      return (
+                        <div key={inv.id} className="grid grid-cols-12 gap-2 items-center px-3 py-2.5 hover:bg-[#142347]/40 transition">
+                          <div className="col-span-5 min-w-0">
+                            <p className="font-semibold text-slate-100 truncate">
+                              {inv.supplier_name || '未指定供應商'}
+                            </p>
+                            <p className="text-[10px] text-slate-400 truncate">
+                              {inv.invoice_number ? `#${inv.invoice_number}` : '無號碼'}
+                              {dueDate ? ` · 到期 ${dueDate.slice(5)}` : ''}
+                            </p>
+                          </div>
+                          <div className="col-span-3 text-[11px] text-slate-300 tabular-nums">
+                            {invDate}
+                          </div>
+                          <div className="col-span-2 text-right">
+                            <p className="text-[11px] font-bold text-[#F0D283]">{Number(inv.total_bottles || 0)} 支</p>
+                            <p className="text-[9px] text-slate-400">{Number(inv.item_count || 0)} 款</p>
+                          </div>
+                          <div className="col-span-2 text-right">
+                            {inv.receipt_image_url ? (
+                              <a
+                                href={inv.receipt_image_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-block px-2 py-1 rounded-md bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#F0D283] text-[10px] font-semibold hover:bg-[#D4AF37]/25"
+                              >
+                                查看
+                              </a>
+                            ) : (
+                              <span className="text-[10px] text-slate-500">—</span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
         {activePanel === 'report' && (
           <section className="rounded-2xl bg-[#0D1830]/95 border border-[#D4AF37]/40 p-4 space-y-3.5 text-xs mb-20">
             <div className="flex items-center justify-between gap-2">
@@ -1316,6 +1402,92 @@ export default function SommJrPage() {
               activePanel === 'report' ? 'text-[#F0D283] font-bold bg-[#D4AF37]/10' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
+        {activePanel === 'invoices' && (
+          <div className="fixed inset-0 z-30 bg-[#070D1E] overflow-y-auto px-4 pt-5 pb-28">
+            <div className="max-w-lg mx-auto space-y-3.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-bold text-base text-[#F0D283]">發票入貨紀錄</h2>
+                  <p className="text-[11px] text-slate-400">{workspace?.name || 'Somm Jr.'}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActivePanel('home')}
+                  className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-[#070D1E] font-bold text-[11px] hover:bg-[#F0D283] transition shrink-0"
+                >
+                  + 影新發票
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-center">
+                <div className="rounded-xl bg-[#0D1830] border border-[#1E3361] p-2.5">
+                  <p className="text-[10px] text-slate-400">已存發票</p>
+                  <p className="text-base font-bold text-slate-100 mt-0.5">{invoices.length}</p>
+                </div>
+                <div className="rounded-xl bg-[#0D1830] border border-[#D4AF37]/30 p-2.5">
+                  <p className="text-[10px] text-slate-400">總入貨支數</p>
+                  <p className="text-base font-bold text-[#F0D283] mt-0.5">
+                    {invoices.reduce((sum, inv) => sum + Number(inv.total_bottles || 0), 0).toLocaleString()}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] overflow-hidden">
+                <div className="grid grid-cols-12 gap-2 px-3 py-2 bg-[#0A1328] border-b border-[#1E3361] text-[10px] font-semibold text-slate-400">
+                  <span className="col-span-5">供應商 / 發票號碼</span>
+                  <span className="col-span-3">日期</span>
+                  <span className="col-span-2 text-right">數量</span>
+                  <span className="col-span-2 text-right">單據</span>
+                </div>
+
+                {invoices.length === 0 ? (
+                  <p className="text-slate-400 text-center py-8">暫時未有發票紀錄，撳右上「+ 影新發票」開始入貨。</p>
+                ) : (
+                  <div className="divide-y divide-[#1E3361]/80">
+                    {invoices.map((inv) => {
+                      const invDate = inv.invoice_date ? String(inv.invoice_date).slice(0, 10) : '-';
+                      const dueDate = inv.due_date ? String(inv.due_date).slice(0, 10) : null;
+                      return (
+                        <div key={inv.id} className="grid grid-cols-12 gap-2 items-center px-3 py-2.5 hover:bg-[#142347]/40 transition">
+                          <div className="col-span-5 min-w-0">
+                            <p className="font-semibold text-slate-100 truncate">
+                              {inv.supplier_name || '未指定供應商'}
+                            </p>
+                            <p className="text-[10px] text-slate-400 truncate">
+                              {inv.invoice_number ? `#${inv.invoice_number}` : '無號碼'}
+                              {dueDate ? ` · 到期 ${dueDate.slice(5)}` : ''}
+                            </p>
+                          </div>
+                          <div className="col-span-3 text-[11px] text-slate-300 tabular-nums">
+                            {invDate}
+                          </div>
+                          <div className="col-span-2 text-right">
+                            <p className="text-[11px] font-bold text-[#F0D283]">{Number(inv.total_bottles || 0)} 支</p>
+                            <p className="text-[9px] text-slate-400">{Number(inv.item_count || 0)} 款</p>
+                          </div>
+                          <div className="col-span-2 text-right">
+                            {inv.receipt_image_url ? (
+                              <a
+                                href={inv.receipt_image_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-block px-2 py-1 rounded-md bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#F0D283] text-[10px] font-semibold hover:bg-[#D4AF37]/25"
+                              >
+                                查看
+                              </a>
+                            ) : (
+                              <span className="text-[10px] text-slate-500">—</span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
             {activePanel === 'report' && (
               <span className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-full bg-[#D4AF37]" />
             )}
