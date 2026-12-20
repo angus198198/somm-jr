@@ -1568,7 +1568,7 @@ export default function SommJrPage() {
                 <div className="grid grid-cols-12 gap-2 px-3 py-2 bg-[#0A1328] border-b border-[#1E3361] text-[10px] font-semibold text-slate-400">
                   <span className="col-span-5">酒款</span>
                   <span className="col-span-2 text-right">現存</span>
-                  <span className="col-span-3 text-center">紅線(支)</span>
+                  <span className="col-span-3 text-center">{stocktakeMode ? '實盤(支)' : '紅線(支)'}</span>
                   <span className="col-span-2 text-right">
                 <button
                   type="button"
@@ -1587,7 +1587,8 @@ export default function SommJrPage() {
                 {wines.length === 0 ? (
                   <p className="text-slate-400 text-center py-8">暫時未有酒款紀錄。</p>
                 ) : (
-                  <div className="divide-y divide-[#1E3361]/80">`n            {(() => {
+                  <div className="divide-y divide-[#1E3361]/80">
+            {(() => {
               const velMap = report?.velocity30d || {};
               const suggestions = wines
                 .map((item) => {
@@ -1952,7 +1953,8 @@ export default function SommJrPage() {
                 {invoices.length === 0 ? (
                   <p className="text-slate-400 text-center py-8">暫時未有發票紀錄，撳右上「+ 影新發票」開始入貨。</p>
                 ) : (
-                  <div className="divide-y divide-[#1E3361]/80">`n            {(() => {
+                  <div className="divide-y divide-[#1E3361]/80">
+            {(() => {
               const velMap = report?.velocity30d || {};
               const suggestions = wines
                 .map((item) => {
