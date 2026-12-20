@@ -119,6 +119,59 @@ export default function SommJrPage() {
     items: [],
   });
   const [selectedProfitMonth, setSelectedProfitMonth] = useState('all');
+  const activeReport = (() => {
+    const allItems = Array.isArray(report?.items) ? report.items : [];
+    const monthlyList = Array.isArray(report?.monthly) ? report.monthly : [];
+    const validMonth =
+      selectedProfitMonth !== 'all' && monthlyList.some((m) => m.month === selectedProfitMonth)
+        ? selectedProfitMonth
+        : 'all';
+
+    if (validMonth === 'all' || !Array.isArray(report?.monthlyByWine)) {
+      return {
+        summary: report?.summary || { totalSoldBottles: 0, totalGrossProfit: 0, redAlertCount: 0, missingPriceSoldCount: 0 },
+        items: allItems,
+      };
+    }
+
+    const byWineMap = new Map();
+    for (const r of report.monthlyByWine) {
+      if (r.month === validMonth) {
+        byWineMap.set(String(r.wine_id), r);
+      }
+    }
+
+    const monthItems = allItems
+      .map((it) => {
+        const mRow = byWineMap.get(String(it.wine_id));
+        const sold = mRow ? Number(mRow.sold_bottles || 0) : 0;
+        const gp = mRow ? Number(mRow.total_gross_profit || 0) : 0;
+        return {
+          ...it,
+          sold_bottles: sold,
+          total_gross_profit: it.is_missing_price ? 0 : gp,
+        };
+      })
+      .filter((it) => Number(it.sold_bottles || 0) > 0)
+      .sort((a, b) => Number(b.total_gross_profit || 0) - Number(a.total_gross_profit || 0));
+
+    const monthSummary = monthItems.reduce(
+      (acc, row) => {
+        const sold = Number(row.sold_bottles || 0);
+        acc.totalSoldBottles += sold;
+        if (!row.is_missing_price) {
+          acc.totalGrossProfit += Number(row.total_gross_profit || 0);
+        } else if (sold > 0) {
+          acc.missingPriceSoldCount += 1;
+        }
+        if (row.is_red_alert) acc.redAlertCount += 1;
+        return acc;
+      },
+      { totalSoldBottles: 0, totalGrossProfit: 0, redAlertCount: 0, missingPriceSoldCount: 0 }
+    );
+
+    return { summary: monthSummary, items: monthItems };
+  })();
   const [alerts, setAlerts] = useState({
     redAlertCount: 0,
     redAlerts: [],
@@ -1952,11 +2005,11 @@ export default function SommJrPage() {
               </div>
               <button
                 type="button"
-                disabled={report.items.length === 0}
+                disabled={activeReport.items.length === 0}
                 onClick={() => {
                   const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
                   const headers = ['酒款名稱', '供應商', '賣出支數', '入貨價 (HK$)', '售價 (HK$)', '總毛利 (HK$)', '毛利率 (%)', '狀態'];
-                  const rows = report.items.map((r) => {
+                  const rows = activeReport.items.map((r) => {
                     const hasPrice = Number(r.menu_price || 0) > 0;
                     return [
                       escapeCsv(r.wine_name),
@@ -1972,10 +2025,10 @@ export default function SommJrPage() {
                   const summaryRow = [
                     escapeCsv('合計 Total（只計已設售價）'),
                     escapeCsv(''),
-                    escapeCsv(report.summary.totalSoldBottles || 0),
+                    escapeCsv(activeReport.summary.totalSoldBottles || 0),
                     escapeCsv(''),
                     escapeCsv(''),
-                    escapeCsv(Number(report.summary.totalGrossProfit || 0).toFixed(2)),
+                    escapeCsv(Number(activeReport.summary.totalGrossProfit || 0).toFixed(2)),
                     escapeCsv(''),
                     escapeCsv(''),
                   ].join(',');
@@ -2002,29 +2055,29 @@ export default function SommJrPage() {
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="rounded-xl bg-[#070D1E]/85 border border-[#1E3361] p-2.5">
                 <p className="text-[10px] text-slate-400">總賣出支數</p>
-                <p className="text-sm font-bold text-slate-100 mt-0.5">{Number(report.summary.totalSoldBottles || 0).toLocaleString()}</p>
+                <p className="text-sm font-bold text-slate-100 mt-0.5">{Number(activeReport.summary.totalSoldBottles || 0).toLocaleString()}</p>
               </div>
               <div className="rounded-xl bg-[#070D1E]/85 border border-[#D4AF37]/30 p-2.5">
                 <p className="text-[10px] text-slate-400">總毛利 (HK$)</p>
-                <p className="text-sm font-bold text-[#F0D283] mt-0.5">${Number(report.summary.totalGrossProfit || 0).toLocaleString()}</p>
+                <p className="text-sm font-bold text-[#F0D283] mt-0.5">${Number(activeReport.summary.totalGrossProfit || 0).toLocaleString()}</p>
               </div>
               <div className="rounded-xl bg-[#070D1E]/85 border border-red-500/30 p-2.5">
                 <p className="text-[10px] text-slate-400">紅線警報</p>
-                <p className="text-sm font-bold text-red-400 mt-0.5">{Number(report.summary.redAlertCount || 0)}</p>
+                <p className="text-sm font-bold text-red-400 mt-0.5">{Number(activeReport.summary.redAlertCount || 0)}</p>
               </div>
             </div>
 
-            {Number(report.summary.missingPriceSoldCount || 0) > 0 && (
+            {Number(activeReport.summary.missingPriceSoldCount || 0) > 0 && (
               <div className="rounded-xl bg-amber-500/10 border border-amber-400/35 px-3 py-2 text-[11px] text-amber-200">
-                有 <strong>{report.summary.missingPriceSoldCount}</strong> 款已賣出酒款未設售價，已暫緩計入總毛利。撳下面「填售價」即可即時重算。
+                有 <strong>{activeReport.summary.missingPriceSoldCount}</strong> 款已賣出酒款未設售價，已暫緩計入總毛利。撳下面「填售價」即可即時重算。
               </div>
             )}
 
-            {report.items.length === 0 ? (
+            {activeReport.items.length === 0 ? (
               <p className="text-slate-400 text-center py-4">{t.noData}</p>
             ) : (
               <div className="max-h-80 overflow-y-auto divide-y divide-[#1E3361] pr-1">
-                {report.items.map((row) => {
+                {activeReport.items.map((row) => {
                   const hasPrice = Number(row.menu_price || 0) > 0;
                   const cost = Number(row.cost_price || 0);
                   const isEditing = editingPriceId === row.wine_id;
