@@ -487,6 +487,68 @@ export default function SommJrPage() {
     }
   }
 
+  async function handleVintageRoll(wine) {
+    if (!workspace?.id || !wine?.id) return;
+    const oldVintage = String(wine.vintage || 'NV').trim();
+    const numericVintage = /^\d{4}$/.test(oldVintage) ? Number(oldVintage) : null;
+    const suggestedVintage = numericVintage ? String(numericVintage + 1) : '';
+
+    const nextVintageInput = typeof window !== 'undefined'
+      ? window.prompt(`「${wine.wine_name}」目前年份為 ${oldVintage}。\n請輸入新年份（例如 ${suggestedVintage || '2023'} 或 NV）：`, suggestedVintage)
+      : null;
+    if (nextVintageInput === null) return;
+    const nextVintage = nextVintageInput.trim();
+    if (!nextVintage) {
+      setStatusMessage('請輸入有效的新年份');
+      return;
+    }
+
+    const currentCostStr = editingWine?.cost_price ?? (wine.cost_price != null ? String(wine.cost_price) : '');
+    const nextCostInput = typeof window !== 'undefined'
+      ? window.prompt(`新成本價（HK$，留空或保持不變）：`, currentCostStr)
+      : currentCostStr;
+    if (nextCostInput === null) return;
+    const trimmedCost = nextCostInput.trim();
+    const parsedCost = trimmedCost === '' ? null : Number(trimmedCost);
+    if (trimmedCost !== '' && (Number.isNaN(parsedCost) || parsedCost < 0)) {
+      setStatusMessage('成本價格式無效');
+      return;
+    }
+
+    const todayTag = new Date().toISOString().slice(0, 10);
+    const baseNotes = String((editingWine?.notes ?? wine.notes) || '').trim();
+    const rollNote = `[舊年份 ${oldVintage} 已轉 ${todayTag}]`;
+    const nextNotes = baseNotes ? `${baseNotes} ${rollNote}` : rollNote;
+
+    setSavingWineId(wine.id);
+    try {
+      const payload = {
+        id: wine.id,
+        workspaceId: workspace.id,
+        vintage: nextVintage,
+        notes: nextNotes,
+      };
+      if (parsedCost !== null) payload.cost_price = parsedCost;
+
+      const res = await fetch('/api/somm-jr/wines', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || '換年份失敗');
+
+      setStatusMessage(`已將「${wine.wine_name}」由 ${oldVintage} 轉為 ${nextVintage}（已保留賣速與歷史）`);
+      showSavedToast(`已換年份：${nextVintage}`);
+      setEditingWine(null);
+      await refreshWorkspaceData(workspace.id);
+    } catch (err) {
+      setStatusMessage(err?.message || '換年份失敗');
+    } finally {
+      setSavingWineId(null);
+    }
+  }
+
   async function handleArchiveWine(wine) {
     if (!workspace?.id || !wine?.id) return;
     if (typeof window !== 'undefined' && !window.confirm(`確定要將「${wine.wine_name}」下架停售嗎？（歷史利潤紀錄會保留）`)) {
@@ -2001,7 +2063,8 @@ export default function SommJrPage() {
                           />
                         </div>
                         <div className="flex items-center justify-between gap-2">
-                          <button
+                          <div className="flex items-center gap-1.5">
+<button
                             type="button"
                             disabled={isSaving}
                             onClick={() => handleArchiveWine(w)}
@@ -2009,6 +2072,15 @@ export default function SommJrPage() {
                           >
                             下架停售
                           </button>
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => handleVintageRoll(w)}
+                        className="px-2 py-1 rounded-lg bg-sky-500/10 border border-sky-400/40 text-sky-300 text-[10px] font-semibold hover:bg-sky-500/20 disabled:opacity-50"
+                      >
+                        換年份
+                      </button>
+                    </div>
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
