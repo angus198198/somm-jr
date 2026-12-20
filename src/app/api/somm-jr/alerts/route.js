@@ -18,11 +18,18 @@ export async function GET(request) {
       return NextResponse.json({ error: '缺少 workspaceId' }, { status: 400 });
     }
 
-    const [wsRes, alertsRes, dueInvoicesRes] = await Promise.all([
-      queryNeon(
+    let restaurantName = 'Somm Jr.';
+    try {
+      const wsRes = await queryNeon(
         `SELECT name FROM somm_jr.workspaces WHERE id = $1 LIMIT 1`,
         [workspaceId]
-      ),
+      );
+      restaurantName = wsRes.rows[0]?.name || 'Somm Jr.';
+    } catch {
+      restaurantName = 'Somm Jr.';
+    }
+
+    const [alertsRes, dueInvoicesRes] = await Promise.all([
       queryNeon(
         `SELECT
            w.id AS wine_id,
@@ -66,7 +73,7 @@ export async function GET(request) {
       ),
     ]);
 
-    const restaurantName = wsRes.rows[0]?.name || 'Somm Jr.';
+
 
     const groupedMap = new Map();
     for (const row of alertsRes.rows) {
