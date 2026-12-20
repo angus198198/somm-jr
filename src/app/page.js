@@ -114,7 +114,7 @@ export default function SommJrPage() {
   const [workspace, setWorkspace] = useState(null);
   const [wines, setWines] = useState([]);
   const [invoices, setInvoices] = useState([]);
-  const [report, setReport] = useState({ monthly: [], monthlyByWine: [],
+  const [report, setReport] = useState({ monthly: [], monthlyByWine: [], velocity30d: {},
     summary: { totalSoldBottles: 0, totalGrossProfit: 0, redAlertCount: 0 },
     items: [],
   });
@@ -416,6 +416,7 @@ export default function SommJrPage() {
           items: d.items || [],
           monthly: Array.isArray(d.monthly) ? d.monthly : [],
           monthlyByWine: Array.isArray(d.monthlyByWine) ? d.monthlyByWine : [],
+          velocity30d: d.velocity30d && typeof d.velocity30d === 'object' ? d.velocity30d : {},
         });
       }
       if (alertsRes.ok) {
@@ -1473,18 +1474,68 @@ export default function SommJrPage() {
                 {wines.length === 0 ? (
                   <p className="text-slate-400 text-center py-8">暫時未有酒款紀錄。</p>
                 ) : (
-                  <div className="divide-y divide-[#1E3361]/80">
+                  <div className="divide-y divide-[#1E3361]/80">`n            {(() => {
+              const velMap = report?.velocity30d || {};
+              const suggestions = wines
+                .map((item) => {
+                  const s30 = Number(velMap[String(item.id)] || 0);
+                  if (s30 <= 0) return null;
+                  return { id: item.id, suggested: Math.max(1, Math.ceil((s30 / 30) * 14)) };
+                })
+                .filter(Boolean);
+              if (suggestions.length === 0) return null;
+              return (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#070D1E]/70 border-b border-[#1E3361] text-[10px]">
+                  <span className="text-slate-300">
+                    偵測到 <strong className="text-[#F0D283]">{suggestions.length}</strong> 款酒近 30 日有銷量（按 14 日安全庫存試算）
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setThresholdDrafts((prev) => {
+                        const next = { ...prev };
+                        for (const s of suggestions) {
+                          next[s.id] = String(s.suggested);
+                        }
+                        return next;
+                      });
+                      setStatusMessage(`已帶入 ${suggestions.length} 款酒的建議紅線（按「儲存」寫入資料庫）`);
+                    }}
+                    className="px-2 py-1 rounded-md bg-sky-500/15 border border-sky-400/40 text-sky-300 font-semibold hover:bg-sky-500/25 shrink-0"
+                  >
+                    一鍵帶入全部建議
+                  </button>
+                </div>
+              );
+            })()}
+            
                     {wines.map((w) => {
                       const stockNum = Number(w.current_stock || 0);
                       const thresholdNum = Number(w.reorder_threshold ?? 0);
                       const isAlert = stockNum <= 0 || stockNum <= thresholdNum;
                       const draftVal = thresholdDrafts[w.id] ?? String(thresholdNum);
                       const isSaving = savingWineId === w.id;
+                const sold30d = Number(report?.velocity30d?.[String(w.id)] || 0);
+                const suggestedRed = sold30d > 0 ? Math.max(1, Math.ceil((sold30d / 30) * 14)) : null;
                       return (
                         <div key={w.id} className="grid grid-cols-12 gap-2 items-center px-3 py-2.5 hover:bg-[#142347]/40 transition">
                           <div className="col-span-5 min-w-0">
                             <p className="font-semibold text-slate-100 truncate">{w.wine_name}</p>
                             <p className="text-[10px] text-slate-400 truncate">{w.supplier_name || '未指定供應商'}</p>
+                      {suggestedRed !== null && (
+                        <button
+                          type="button"
+                          onClick={() => setThresholdDrafts((prev) => ({ ...prev, [w.id]: String(suggestedRed) }))}
+                          className={`mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-medium border transition ${
+                            Number(draftVal) === suggestedRed
+                              ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                              : 'bg-sky-500/10 border-sky-400/35 text-sky-300 hover:bg-sky-500/20'
+                          }`}
+                          title="按此帶入建議紅線至輸入框"
+                        >
+                          30日售 {Math.round(sold30d)} · 建議紅線 {suggestedRed}
+                        </button>
+                      )}
                           </div>
                           <div className="col-span-2 text-right">
                             <span className={`font-bold tabular-nums ${isAlert ? 'text-red-400' : 'text-emerald-300'}`}>
@@ -1738,7 +1789,41 @@ export default function SommJrPage() {
                 {invoices.length === 0 ? (
                   <p className="text-slate-400 text-center py-8">暫時未有發票紀錄，撳右上「+ 影新發票」開始入貨。</p>
                 ) : (
-                  <div className="divide-y divide-[#1E3361]/80">
+                  <div className="divide-y divide-[#1E3361]/80">`n            {(() => {
+              const velMap = report?.velocity30d || {};
+              const suggestions = wines
+                .map((item) => {
+                  const s30 = Number(velMap[String(item.id)] || 0);
+                  if (s30 <= 0) return null;
+                  return { id: item.id, suggested: Math.max(1, Math.ceil((s30 / 30) * 14)) };
+                })
+                .filter(Boolean);
+              if (suggestions.length === 0) return null;
+              return (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#070D1E]/70 border-b border-[#1E3361] text-[10px]">
+                  <span className="text-slate-300">
+                    偵測到 <strong className="text-[#F0D283]">{suggestions.length}</strong> 款酒近 30 日有銷量（按 14 日安全庫存試算）
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setThresholdDrafts((prev) => {
+                        const next = { ...prev };
+                        for (const s of suggestions) {
+                          next[s.id] = String(s.suggested);
+                        }
+                        return next;
+                      });
+                      setStatusMessage(`已帶入 ${suggestions.length} 款酒的建議紅線（按「儲存」寫入資料庫）`);
+                    }}
+                    className="px-2 py-1 rounded-md bg-sky-500/15 border border-sky-400/40 text-sky-300 font-semibold hover:bg-sky-500/25 shrink-0"
+                  >
+                    一鍵帶入全部建議
+                  </button>
+                </div>
+              );
+            })()}
+            
                     {invoices.map((inv) => {
                       const invDate = inv.invoice_date ? String(inv.invoice_date).slice(0, 10) : '-';
                       const dueDate = inv.due_date ? String(inv.due_date).slice(0, 10) : null;
