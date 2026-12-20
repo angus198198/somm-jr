@@ -238,8 +238,9 @@ export async function PATCH(request) {
            credit_terms = COALESCE($10, credit_terms),
            current_stock = COALESCE($11, current_stock),
            reorder_threshold = COALESCE($12, reorder_threshold),
-           suggested_order_qty = COALESCE($13, suggested_order_qty)
-       WHERE id = $14 AND workspace_id = $15
+           suggested_order_qty = COALESCE($13, suggested_order_qty),
+           is_active = COALESCE($14, is_active)
+       WHERE id = $15 AND workspace_id = $16
        RETURNING *`,
       [
         body.wine_name ?? null,
@@ -255,6 +256,7 @@ export async function PATCH(request) {
         body.current_stock ?? null,
         body.reorder_threshold ?? null,
         body.suggested_order_qty ?? null,
+        typeof body.is_active === 'boolean' ? body.is_active : null,
         id,
         workspaceId,
       ]
