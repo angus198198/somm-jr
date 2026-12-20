@@ -121,6 +121,7 @@ export default function SommJrPage() {
   const [selectedProfitMonth, setSelectedProfitMonth] = useState('all');
   const [stocktakeMode, setStocktakeMode] = useState(false);
   const [stocktakeDrafts, setStocktakeDrafts] = useState({});
+  const [editingWine, setEditingWine] = useState(null);
   const activeReport = (() => {
     const allItems = Array.isArray(report?.items) ? report.items : [];
     const monthlyList = Array.isArray(report?.monthly) ? report.monthly : [];
@@ -392,6 +393,69 @@ export default function SommJrPage() {
       await refreshWorkspaceData(workspace.id);
     } catch (err) {
       setStatusMessage(err?.message || '盤點儲存失敗');
+    } finally {
+      setSavingWineId(null);
+    }
+  }
+
+  async function handleSaveWineEdit(wine) {
+    if (!workspace?.id || !editingWine || editingWine.id !== wine.id) return;
+    setSavingWineId(wine.id);
+    try {
+      const nextCost = editingWine.cost_price === '' ? null : Math.max(0, Number(editingWine.cost_price));
+      const nextPrice = editingWine.menu_price === '' ? null : Math.max(0, Number(editingWine.menu_price));
+      const nextThreshold = editingWine.reorder_threshold === '' ? null : Math.max(0, Math.round(Number(editingWine.reorder_threshold)));
+
+      const res = await fetch('/api/somm-jr/wines', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: wine.id,
+          workspaceId: workspace.id,
+          cost_price: Number.isNaN(nextCost) ? null : nextCost,
+          menu_price: Number.isNaN(nextPrice) ? null : nextPrice,
+          reorder_threshold: Number.isNaN(nextThreshold) ? null : nextThreshold,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || '更新酒款資料失敗');
+
+      setStatusMessage(`已更新「${wine.wine_name}」售價 / 成本 / 紅線`);
+      showSavedToast('已儲存');
+      setEditingWine(null);
+      await refreshWorkspaceData(workspace.id);
+    } catch (err) {
+      setStatusMessage(err?.message || '更新酒款資料失敗');
+    } finally {
+      setSavingWineId(null);
+    }
+  }
+
+  async function handleArchiveWine(wine) {
+    if (!workspace?.id || !wine?.id) return;
+    if (typeof window !== 'undefined' && !window.confirm(`確定要將「${wine.wine_name}」下架停售嗎？（歷史利潤紀錄會保留）`)) {
+      return;
+    }
+    setSavingWineId(wine.id);
+    try {
+      const res = await fetch('/api/somm-jr/wines', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: wine.id,
+          workspaceId: workspace.id,
+          is_active: false,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || '下架失敗');
+
+      setStatusMessage(`已下架「${wine.wine_name}」`);
+      showSavedToast('已下架');
+      setEditingWine(null);
+      await refreshWorkspaceData(workspace.id);
+    } catch (err) {
+      setStatusMessage(err?.message || '下架失敗');
     } finally {
       setSavingWineId(null);
     }
