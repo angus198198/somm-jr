@@ -26,7 +26,12 @@ const STATUS_OPTIONS = ['Active', 'BTG', 'Promo', 'Discontinued'];
 let notesColumnReady = false;
 async function ensureNotesColumn() {
   if (notesColumnReady) return;
-  await queryNeon(`ALTER TABLE somm_jr.wines ADD COLUMN IF NOT EXISTS notes TEXT`);
+  await queryNeon(
+    `ALTER TABLE somm_jr.wines
+       ADD COLUMN IF NOT EXISTS notes TEXT,
+       ADD COLUMN IF NOT EXISTS glasses_per_bottle INTEGER NOT NULL DEFAULT 5,
+       ADD COLUMN IF NOT EXISTS btg_price NUMERIC(12,2) DEFAULT NULL`
+  );
   notesColumnReady = true;
 }
 
@@ -67,6 +72,13 @@ export async function GET(request) {
            w.suggested_order_qty,
            w.is_active,
            w.notes,
+           COALESCE(w.glasses_per_bottle, 5) AS glasses_per_bottle,
+           w.btg_price,
+           ROUND((w.cost_price / GREATEST(COALESCE(w.glasses_per_bottle, 5), 1))::numeric, 2) AS btg_cost_per_glass,
+           CASE
+             WHEN COALESCE(w.btg_price, 0) > 0 THEN ROUND(((w.btg_price - (w.cost_price / GREATEST(COALESCE(w.glasses_per_bottle, 5), 1))) / w.btg_price) * 100, 2)
+             ELSE NULL
+           END AS btg_gp_percent,
            w.updated_at
          FROM somm_jr.wines w
          LEFT JOIN somm_jr.suppliers s ON s.id = w.supplier_id
@@ -111,6 +123,7 @@ export async function POST(request) {
       );
     }
 
+    await ensureNotesColumn();
     let importedCount = 0;
 
     for (const row of rows) {
@@ -133,6 +146,16 @@ export async function POST(request) {
       const currentStock = Math.max(0, Number(row.current_stock ?? row['現有庫存'] ?? 0) || 0);
       const reorderThreshold = Math.max(0, Number(row.reorder_threshold ?? row['安全紅線'] ?? 3) || 3);
       const suggestedOrderQty = Math.max(1, Number(row.suggested_order_qty ?? row['建議補貨量'] ?? moq) || moq);
+      const rawGpbVal = row.glasses_per_bottle ?? row['每支杯數'];
+      const hasCsvGpb = rawGpbVal !== undefined && rawGpbVal !== null && String(rawGpbVal).trim() !== '';
+      const glassesPerBottleUpdate = hasCsvGpb
+        ? Math.min(20, Math.max(1, Math.round(Number(rawGpbVal) || 5)))
+        : null;
+      const glassesPerBottleInsert = glassesPerBottleUpdate ?? 5;
+      const rawBtgVal = row.btg_price ?? row['單杯售價'];
+      const hasCsvBtg = rawBtgVal !== undefined && rawBtgVal !== null && String(rawBtgVal).trim() !== '';
+      const btgNum = hasCsvBtg ? Number(rawBtgVal) : NaN;
+      const btgPrice = Number.isFinite(btgNum) && btgNum > 0 ? Math.round(btgNum * 100) / 100 : null;
 
       let supplierId = null;
       if (supplierName) {
@@ -171,8 +194,10 @@ export async function POST(request) {
                current_stock = $9,
                reorder_threshold = $10,
                suggested_order_qty = $11,
+               glasses_per_bottle = COALESCE($12, glasses_per_bottle),
+               btg_price = COALESCE($13, btg_price),
                is_active = TRUE
-           WHERE id = $12 AND workspace_id = $13`,
+           WHERE id = $14 AND workspace_id = $15`,
           [
             supplierId,
             bottleMl,
@@ -185,6 +210,8 @@ export async function POST(request) {
             currentStock,
             reorderThreshold,
             suggestedOrderQty,
+            glassesPerBottleUpdate,
+            btgPrice,
             existingWine.rows[0].id,
             workspaceId,
           ]
@@ -194,8 +221,8 @@ export async function POST(request) {
           `INSERT INTO somm_jr.wines
              (workspace_id, supplier_id, wine_name, vintage, bottle_ml, category,
               sale_status, cost_price, menu_price, moq, credit_terms,
-              current_stock, reorder_threshold, suggested_order_qty, is_active)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, TRUE)`,
+              current_stock, reorder_threshold, suggested_order_qty, glasses_per_bottle, btg_price, is_active)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, TRUE)`,
           [
             workspaceId,
             supplierId,
@@ -211,6 +238,8 @@ export async function POST(request) {
             currentStock,
             reorderThreshold,
             suggestedOrderQty,
+            glassesPerBottleInsert,
+            btgPrice,
           ]
         );
       }
@@ -256,6 +285,20 @@ export async function PATCH(request) {
       }
     }
 
+        const hasGpbField = Object.prototype.hasOwnProperty.call(body || {}, 'glasses_per_bottle')
+      && body.glasses_per_bottle !== null
+      && body.glasses_per_bottle !== '';
+    const parsedGpb = hasGpbField
+      ? Math.min(20, Math.max(1, Math.round(Number(body.glasses_per_bottle) || 5)))
+      : null;
+
+    const hasBtgPriceField = Object.prototype.hasOwnProperty.call(body || {}, 'btg_price');
+    let parsedBtgPrice = null;
+    if (hasBtgPriceField && body.btg_price !== null && body.btg_price !== '') {
+      const n = Number(body.btg_price);
+      parsedBtgPrice = Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+    }
+
     await ensureNotesColumn();
     const res = await queryNeon(
       `UPDATE somm_jr.wines
@@ -273,8 +316,10 @@ export async function PATCH(request) {
            reorder_threshold = COALESCE($12, reorder_threshold),
            suggested_order_qty = COALESCE($13, suggested_order_qty),
            is_active = COALESCE($14, is_active),
-           notes = COALESCE($15, notes)
-       WHERE id = $16 AND workspace_id = $17
+           notes = COALESCE($15, notes),
+           glasses_per_bottle = COALESCE($16, glasses_per_bottle),
+           btg_price = CASE WHEN $17::boolean THEN $18::numeric ELSE btg_price END
+       WHERE id = $19 AND workspace_id = $20
        RETURNING *`,
       [
         body.wine_name ?? null,
@@ -292,6 +337,9 @@ export async function PATCH(request) {
         body.suggested_order_qty ?? null,
         typeof body.is_active === 'boolean' ? body.is_active : null,
         typeof body.notes === 'string' ? body.notes : null,
+        parsedGpb,
+        hasBtgPriceField,
+        parsedBtgPrice,
         id,
         workspaceId,
       ]

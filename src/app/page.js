@@ -2,6 +2,42 @@
 import AuthSwitchModal from '@/components/AuthSwitchModal';
 import SommPitchCardModal from '@/components/SommPitchCardModal';
 
+function getWineGpb(wine) {
+  const n = Math.round(Number(wine?.glasses_per_bottle ?? 5));
+  if (!Number.isFinite(n) || n < 1) return 5;
+  return Math.min(20, n);
+}
+
+function stockToTotalGlasses(stock, gpb) {
+  const safeGpb = Math.min(20, Math.max(1, Math.round(Number(gpb || 5) || 5)));
+  return Math.max(0, Math.round(Number(stock || 0) * safeGpb));
+}
+
+function getOpenedRemainderGlasses(stock, gpb) {
+  const safeGpb = Math.min(20, Math.max(1, Math.round(Number(gpb || 5) || 5)));
+  return stockToTotalGlasses(stock, safeGpb) % safeGpb;
+}
+
+function formatBottleGlass(stock, gpb) {
+  const safeGpb = Math.min(20, Math.max(1, Math.round(Number(gpb || 5) || 5)));
+  const total = stockToTotalGlasses(stock, safeGpb);
+  const full = Math.floor(total / safeGpb);
+  const rem = total % safeGpb;
+  if (rem === 0) return `${full} 支`;
+  if (full === 0) return `${rem} 杯`;
+  return `${full} 支 + ${rem} 杯`;
+}
+
+function getBtgStats(costPrice, btgPrice, gpb) {
+  const safeGpb = Math.min(20, Math.max(1, Math.round(Number(gpb || 5) || 5)));
+  const cost = Number(costPrice || 0);
+  const btg = Number(btgPrice || 0);
+  const costPerGlass = cost > 0 ? cost / safeGpb : 0;
+  const profitPerGlass = btg > 0 && cost > 0 ? btg - costPerGlass : null;
+  const gpPercent = btg > 0 && cost > 0 ? Math.round(((btg - costPerGlass) / btg) * 100) : null;
+  return { costPerGlass, profitPerGlass, gpPercent, gpb: safeGpb };
+}
+
 import { useEffect, useState, useCallback } from 'react';
 import { prepareInvoiceUpload } from '@/lib/compress-upload';
 
@@ -465,6 +501,12 @@ export default function SommJrPage() {
       const nextCost = editingWine.cost_price === '' ? null : Math.max(0, Number(editingWine.cost_price));
       const nextPrice = editingWine.menu_price === '' ? null : Math.max(0, Number(editingWine.menu_price));
       const nextThreshold = editingWine.reorder_threshold === '' ? null : Math.max(0, Math.round(Number(editingWine.reorder_threshold)));
+      const nextGpb = editingWine.glasses_per_bottle === '' || editingWine.glasses_per_bottle === undefined
+        ? 5
+        : Math.min(20, Math.max(1, Math.round(Number(editingWine.glasses_per_bottle) || 5)));
+      const nextBtgPrice = editingWine.btg_price === '' || editingWine.btg_price === undefined
+        ? null
+        : Math.max(0, Number(editingWine.btg_price));
 
       const res = await fetch('/api/somm-jr/wines', {
         method: 'PATCH',
@@ -479,6 +521,8 @@ export default function SommJrPage() {
           new_supplier_name: editingWine.supplier_id === '__new__' ? (editingWine.new_supplier_name || '').trim() : null,
           vintage: editingWine.vintage !== undefined ? editingWine.vintage.trim() : null,
           notes: editingWine.notes !== undefined ? editingWine.notes.trim() : null,
+          glasses_per_bottle: Number.isNaN(nextGpb) ? 5 : nextGpb,
+          btg_price: nextBtgPrice !== null && Number.isFinite(nextBtgPrice) && nextBtgPrice > 0 ? Math.round(nextBtgPrice * 100) / 100 : null,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -492,6 +536,48 @@ export default function SommJrPage() {
       setStatusMessage(err?.message || '更新酒款資料失敗');
     } finally {
       setSavingWineId(null);
+    }
+  }
+
+  async function handleClearOpenedBottle(wine) {
+    if (!workspace?.id || !wine?.id) return;
+    const gpb = getWineGpb(wine);
+    const rem = getOpenedRemainderGlasses(wine.current_stock, gpb);
+    if (rem <= 0) {
+      setStatusMessage('呢款酒目前冇已開瓶餘杯需要報損');
+      return;
+    }
+    const wastedBtl = Math.round((rem / gpb) * 100) / 100;
+    const unitCost = Number(wine.cost_price || 0);
+    const wastedCost = Math.round(wastedBtl * unitCost);
+    const ok = window.confirm(
+      `確定清空「${wine.wine_name}」已開瓶餘量？\n\n報損：${rem}/${gpb} 杯（約 ${wastedBtl} 支${unitCost > 0 ? ` · 成本約 HK$${wastedCost.toLocaleString()}` : ''}）\n庫存會歸回整數支數，並獨立記入「開瓶報損」（唔計入銷量或毛利）。`
+    );
+    if (!ok) return;
+
+    setClearingWineId(wine.id);
+    try {
+      const res = await fetch('/api/somm-jr/sales', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          workspaceId: workspace.id,
+          wineId: wine.id,
+          mode: 'clear_opened',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || '清空開瓶失敗');
+      const costNote = Number(data.wastageCost || 0) > 0
+        ? `（損耗成本約 HK$${Math.round(Number(data.wastageCost)).toLocaleString()}）`
+        : '';
+      setStatusMessage(`已報損「${wine.wine_name}」：${data.previousLabel} → ${data.currentLabel}${costNote}`);
+      showSavedToast('已報損清空');
+      await refreshWorkspaceData(workspace.id);
+    } catch (err) {
+      setStatusMessage(err?.message || '清空開瓶失敗');
+    } finally {
+      setClearingWineId(null);
     }
   }
 
@@ -732,6 +818,9 @@ export default function SommJrPage() {
   const [saleWineId, setSaleWineId] = useState('');
   const [saleMode, setSaleMode] = useState('deduct');
   const [saleQty, setSaleQty] = useState('1');
+  const [saleUnit, setSaleUnit] = useState('bottle');
+  const [saleStocktakeGlasses, setSaleStocktakeGlasses] = useState('0');
+  const [clearingWineId, setClearingWineId] = useState(null);
   const [showPriceCreepDetail, setShowPriceCreepDetail] = useState(true);
   const [creepMinPct, setCreepMinPct] = useState(0.5);
 
@@ -771,6 +860,7 @@ export default function SommJrPage() {
           monthlyByWine: Array.isArray(d.monthlyByWine) ? d.monthlyByWine : [],
           velocity30d: d.velocity30d && typeof d.velocity30d === 'object' ? d.velocity30d : {},
           deadStock: d.deadStock && typeof d.deadStock === 'object' ? d.deadStock : null,
+          wastageSummary: d.wastageSummary && typeof d.wastageSummary === 'object' ? d.wastageSummary : null,
         });
       }
       if (alertsRes.ok) {
@@ -1186,22 +1276,56 @@ export default function SommJrPage() {
   async function handleRecordSale(e) {
     e.preventDefault();
     if (!workspace?.id || !saleWineId) return;
-    const payload =
-      saleMode === 'stocktake'
-        ? { workspaceId: workspace.id, wineId: saleWineId, mode: 'stocktake', countedStock: Math.max(0, Math.round(Number(saleQty))) }
-        : { workspaceId: workspace.id, wineId: saleWineId, mode: 'deduct', bottlesSold: Math.max(0, Math.round(Number(saleQty))) };
+
+    let payload;
+    if (saleMode === 'stocktake') {
+      const fullBtl = Math.max(0, Math.round(Number(saleQty || 0) || 0));
+      const remGls = Math.max(0, Math.round(Number(saleStocktakeGlasses || 0) || 0));
+      payload = {
+        workspaceId: workspace.id,
+        wineId: saleWineId,
+        mode: 'stocktake',
+        countedBottles: fullBtl,
+        countedGlasses: remGls,
+      };
+    } else if (saleUnit === 'glass') {
+      const glassQty = Math.max(1, Math.round(Number(saleQty || 1) || 1));
+      payload = {
+        workspaceId: workspace.id,
+        wineId: saleWineId,
+        mode: 'deduct',
+        unit: 'glass',
+        glassesSold: glassQty,
+      };
+    } else {
+      const rawBtl = Number(saleQty || 0);
+      const btlQty = Math.max(0.01, Number.isFinite(rawBtl) && rawBtl > 0 ? Number(rawBtl.toFixed(2)) : 1);
+      payload = {
+        workspaceId: workspace.id,
+        wineId: saleWineId,
+        mode: 'deduct',
+        unit: 'bottle',
+        bottlesSold: btlQty,
+      };
+    }
 
     const res = await fetch('/api/somm-jr/sales', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       setStatusMessage(data.error || '記錄銷量失敗');
       return;
     }
-    setStatusMessage(`已更新庫存：${data.previousStock} → ${data.currentStock}（毛利約 $${data.estimatedGrossProfit}）`);
+    const prevTxt = data.previousLabel || `${data.previousStock} 支`;
+    const nextTxt = data.currentLabel || `${data.currentStock} 支`;
+    const profitTxt = data.missingMenuPrice || data.estimatedGrossProfit === null
+      ? '未設售價（暫緩計毛利）'
+      : `毛利約 HK$${Number(data.estimatedGrossProfit || 0).toLocaleString()}`;
+    setStatusMessage(`已更新庫存：${prevTxt} → ${nextTxt}（${profitTxt}）`);
+    showSavedToast('已更新');
     await refreshWorkspaceData(workspace.id);
   }
 
@@ -1578,46 +1702,226 @@ export default function SommJrPage() {
 
         <form onSubmit={handleRecordSale} className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] p-3.5 space-y-2">
           <p className="text-xs font-bold text-slate-100">{t.salesTitle}</p>
-          <div className="grid grid-cols-3 gap-2">
-            <select
-              value={saleWineId}
-              onChange={(e) => setSaleWineId(e.target.value)}
-              className="col-span-2 rounded-xl bg-[#070D1E] border border-[#253C73] px-2.5 py-2 text-xs"
-            >
-              <option value="">揀選酒款</option>
-              {wines.map((w) => (
-                <option key={w.id} value={w.id}>{w.wine_name} (存:{Math.round(Number(w.current_stock || 0))} 支)</option>
-              ))}
-            </select>
-            <select
-              value={saleMode}
-              onChange={(e) => setSaleMode(e.target.value)}
-              className="rounded-xl bg-[#070D1E] border border-[#253C73] px-2 py-2 text-xs"
-            >
-              <option value="deduct">扣銷量</option>
-              <option value="stocktake">盤點反推</option>
-            </select>
-          </div>
-          <div className="flex gap-2">
-            <div className="flex items-center w-28 rounded-xl bg-[#070D1E] border border-[#253C73] px-2.5">
-              <input
-                type="number"
-                step="1"
-                min="0"
-                value={saleQty}
-                onChange={(e) => setSaleQty(e.target.value)}
-                className="w-full bg-transparent py-2 text-xs focus:outline-none"
-              />
-              <span className="text-[11px] text-slate-400 shrink-0 ml-1">支</span>
-            </div>
-            <button
-              type="submit"
-              className="flex-1 py-2 rounded-xl text-xs font-semibold bg-[#132346] border border-[#D4AF37]/50 text-[#F0D283]"
-            >
-              {t.saveSale}
-            </button>
-          </div>
-        </form>
+            {(() => {
+              const selWine = wines.find((w) => String(w.id) === String(saleWineId));
+              const selGpb = getWineGpb(selWine);
+              const selTotalGls = selWine ? stockToTotalGlasses(selWine.current_stock, selGpb) : 0;
+              const selFullBtl = Math.floor(selTotalGls / selGpb);
+              const selRemGls = selTotalGls % selGpb;
+              const selBtg = selWine ? getBtgStats(selWine.cost_price, selWine.btg_price, selGpb) : null;
+              const isClearingSel = selWine && clearingWineId === selWine.id;
+
+              return (
+                <>
+                  <div className="grid grid-cols-3 gap-2">
+                    <select
+                      value={saleWineId}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setSaleWineId(nextId);
+                        if (saleMode === 'stocktake') {
+                          const nw = wines.find((item) => String(item.id) === String(nextId));
+                          if (nw) {
+                            const ng = getWineGpb(nw);
+                            const nt = stockToTotalGlasses(nw.current_stock, ng);
+                            setSaleQty(String(Math.floor(nt / ng)));
+                            setSaleStocktakeGlasses(String(nt % ng));
+                          }
+                        }
+                      }}
+                      className="col-span-2 rounded-xl bg-[#070D1E] border border-[#253C73] px-2.5 py-2 text-xs"
+                    >
+                      <option value="">揀選酒款</option>
+                      {wines.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.wine_name}（存：{formatBottleGlass(w.current_stock, getWineGpb(w))}）
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={saleMode}
+                      onChange={(e) => {
+                        const nextMode = e.target.value;
+                        setSaleMode(nextMode);
+                        if (nextMode === 'stocktake' && selWine) {
+                          setSaleQty(String(selFullBtl));
+                          setSaleStocktakeGlasses(String(selRemGls));
+                        } else if (nextMode === 'deduct') {
+                          setSaleQty('1');
+                        }
+                      }}
+                      className="rounded-xl bg-[#070D1E] border border-[#253C73] px-2 py-2 text-xs"
+                    >
+                      <option value="deduct">扣銷量</option>
+                      <option value="stocktake">盤點反推</option>
+                    </select>
+                  </div>
+
+                  {selWine && (
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg bg-[#070D1E]/75 border border-[#1E3361] px-2.5 py-1.5 text-[10px]">
+                      <span className="text-slate-300">
+                        現存 <strong className="text-[#F0D283]">{formatBottleGlass(selWine.current_stock, selGpb)}</strong>
+                        <span className="text-slate-500">（{selGpb} 杯/支）</span>
+                        {Number(selWine.btg_price || 0) > 0 && selBtg?.gpPercent !== null && (
+                          <span className="text-sky-300"> · 杯賣 HK${Math.round(Number(selWine.btg_price))}（GP {selBtg.gpPercent}%）</span>
+                        )}
+                      </span>
+                      {selRemGls > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-amber-200 font-semibold">
+                          開瓶餘 {selRemGls}/{selGpb} 杯
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {saleMode === 'deduct' ? (
+                    <>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <div className="inline-flex rounded-xl bg-[#070D1E] border border-[#253C73] p-0.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSaleUnit('bottle');
+                              setSaleQty('1');
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition ${
+                              saleUnit === 'bottle'
+                                ? 'bg-[#D4AF37]/25 text-[#F0D283]'
+                                : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            支
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSaleUnit('glass');
+                              setSaleQty('1');
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition ${
+                              saleUnit === 'glass'
+                                ? 'bg-sky-500/25 text-sky-200'
+                                : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            杯
+                          </button>
+                        </div>
+
+                        {saleUnit === 'glass' && (
+                          <div className="flex items-center gap-1">
+                            {[1, 2, 3, 4].map((g) => (
+                              <button
+                                key={g}
+                                type="button"
+                                onClick={() => setSaleQty(String(g))}
+                                className={`px-2 py-1 rounded-lg text-[10px] font-semibold border transition ${
+                                  String(saleQty) === String(g)
+                                    ? 'bg-sky-500/25 border-sky-400/60 text-sky-200'
+                                    : 'bg-[#070D1E] border-[#253C73] text-slate-300 hover:border-sky-400/40'
+                                }`}
+                              >
+                                +{g}杯
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex gap-2">
+                        <div className="flex items-center w-28 rounded-xl bg-[#070D1E] border border-[#253C73] px-2.5">
+                          <input
+                            type="number"
+                            step={saleUnit === 'glass' ? '1' : '0.1'}
+                            min={saleUnit === 'glass' ? '1' : '0.01'}
+                            value={saleQty}
+                            onChange={(e) => setSaleQty(e.target.value)}
+                            className="w-full bg-transparent py-2 text-xs focus:outline-none"
+                          />
+                          <span className="text-[11px] text-slate-400 shrink-0 ml-1">
+                            {saleUnit === 'glass' ? '杯' : '支'}
+                          </span>
+                        </div>
+
+                        <button
+                          type="submit"
+                          className="flex-1 py-2 rounded-xl text-xs font-semibold bg-[#132346] border border-[#D4AF37]/50 text-[#F0D283]"
+                        >
+                          {saleUnit === 'glass' ? `扣減 ${Math.max(1, Math.round(Number(saleQty || 1)))} 杯` : t.saveSale}
+                        </button>
+
+                        {selWine && selRemGls > 0 && (
+                          <button
+                            type="button"
+                            disabled={isClearingSel}
+                            onClick={() => handleClearOpenedBottle(selWine)}
+                            title={`清空開瓶報損（${selRemGls}/${selGpb} 杯）`}
+                            className="px-2.5 py-2 rounded-xl bg-rose-500/15 border border-rose-400/45 text-rose-200 hover:bg-rose-500/25 disabled:opacity-50 inline-flex items-center justify-center shrink-0"
+                          >
+                            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M3 6h18" />
+                              <path d="M8 6V4h8v2" />
+                              <path d="M19 6l-1 14H6L5 6" />
+                              <path d="M10 11v6" />
+                              <path d="M14 11v6" />
+                            </svg>
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex gap-2">
+                      <div className="flex items-center w-24 rounded-xl bg-[#070D1E] border border-[#253C73] px-2">
+                        <input
+                          type="number"
+                          step="1"
+                          min="0"
+                          value={saleQty}
+                          onChange={(e) => setSaleQty(e.target.value)}
+                          className="w-full bg-transparent py-2 text-xs focus:outline-none"
+                        />
+                        <span className="text-[11px] text-slate-400 shrink-0 ml-1">支</span>
+                      </div>
+                      <div className="flex items-center w-24 rounded-xl bg-[#070D1E] border border-[#253C73] px-2">
+                        <input
+                          type="number"
+                          step="1"
+                          min="0"
+                          value={saleStocktakeGlasses}
+                          onChange={(e) => setSaleStocktakeGlasses(e.target.value)}
+                          className="w-full bg-transparent py-2 text-xs focus:outline-none"
+                        />
+                        <span className="text-[11px] text-slate-400 shrink-0 ml-1">杯</span>
+                      </div>
+                      <button
+                        type="submit"
+                        className="flex-1 py-2 rounded-xl text-xs font-semibold bg-[#132346] border border-[#D4AF37]/50 text-[#F0D283]"
+                      >
+                        儲存盤點
+                      </button>
+                      {selWine && selRemGls > 0 && (
+                        <button
+                          type="button"
+                          disabled={isClearingSel}
+                          onClick={() => handleClearOpenedBottle(selWine)}
+                          title={`清空開瓶報損（${selRemGls}/${selGpb} 杯）`}
+                          className="px-2.5 py-2 rounded-xl bg-rose-500/15 border border-rose-400/45 text-rose-200 hover:bg-rose-500/25 disabled:opacity-50 inline-flex items-center justify-center shrink-0"
+                        >
+                          <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M3 6h18" />
+                            <path d="M8 6V4h8v2" />
+                            <path d="M19 6l-1 14H6L5 6" />
+                            <path d="M10 11v6" />
+                            <path d="M14 11v6" />
+                          </svg>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+          </form>
 
         <section className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] p-4">
           <p className="text-sm font-bold text-[#F0D283]">{t.excelTitle}</p>
@@ -2015,6 +2319,8 @@ export default function SommJrPage() {
                                   new_supplier_name: '',
                                   vintage: w.vintage != null ? String(w.vintage) : '',
                                   notes: w.notes != null ? String(w.notes) : '',
+                                  glasses_per_bottle: String(getWineGpb(w)),
+                                  btg_price: w.btg_price != null && Number(w.btg_price) > 0 ? String(w.btg_price) : '',
                                 }
                           )
                         }
@@ -2022,6 +2328,22 @@ export default function SommJrPage() {
                       >
                         {editingWine?.id === w.id ? '收起編輯' : '編輯 / 下架'}
                       </button>
+                      {getOpenedRemainderGlasses(w.current_stock, getWineGpb(w)) > 0 && (
+                        <button
+                          type="button"
+                          disabled={clearingWineId === w.id}
+                          onClick={() => handleClearOpenedBottle(w)}
+                          title={`清空開瓶報損（${getOpenedRemainderGlasses(w.current_stock, getWineGpb(w))}/${getWineGpb(w)} 杯）`}
+                          className="mt-1 mr-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-semibold border border-rose-400/45 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
+                        >
+                          <svg className="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M3 6h18" />
+                            <path d="M8 6V4h8v2" />
+                            <path d="M19 6l-1 14H6L5 6" />
+                          </svg>
+                          {clearingWineId === w.id ? '報損中' : '清空開瓶'}
+                        </button>
+                      )}
                       {suggestedRed !== null && (
                         <button
                           type="button"
@@ -2171,6 +2493,48 @@ export default function SommJrPage() {
                             />
                           </div>
                         </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[9px] text-slate-400 mb-0.5">每支杯數（1–20 杯）</label>
+                            <input
+                              type="number"
+                              min="1"
+                              max="20"
+                              step="1"
+                              placeholder="5"
+                              value={editingWine.glasses_per_bottle ?? '5'}
+                              onChange={(e) => setEditingWine((p) => ({ ...p, glasses_per_bottle: e.target.value }))}
+                              className="w-full rounded-lg bg-[#0B1633] border border-[#253C73] px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[9px] text-slate-400 mb-0.5">單杯售價 HK$（BTG 選填）</label>
+                            <input
+                              type="number"
+                              min="0"
+                              step="1"
+                              placeholder="例：95"
+                              value={editingWine.btg_price ?? ''}
+                              onChange={(e) => setEditingWine((p) => ({ ...p, btg_price: e.target.value }))}
+                              className="w-full rounded-lg bg-[#0B1633] border border-[#253C73] px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
+                            />
+                          </div>
+                        </div>
+                        {(() => {
+                          const s = getBtgStats(editingWine.cost_price, editingWine.btg_price, editingWine.glasses_per_bottle);
+                          if (s.costPerGlass <= 0 && s.gpPercent === null) return null;
+                          return (
+                            <div className="rounded-lg bg-[#070D1E]/80 border border-sky-400/25 px-2.5 py-1 text-[9px] text-slate-300 flex flex-wrap items-center gap-x-2">
+                              <span className="text-sky-300 font-semibold">BTG 試算（{s.gpb} 杯/支）</span>
+                              {s.costPerGlass > 0 && <span>每杯成本 HK${s.costPerGlass.toFixed(1)}</span>}
+                              {s.profitPerGlass !== null && (
+                                <span className={s.gpPercent !== null && s.gpPercent < 65 ? 'text-amber-300 font-semibold' : 'text-emerald-300 font-semibold'}>
+                                  單杯毛利 HK${s.profitPerGlass.toFixed(1)} · GP {s.gpPercent}%
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                         <div>
                           <label className="block text-[9px] text-slate-400 mb-0.5">備註（例如存放位置 / 快到期）</label>
                           <input
@@ -3333,7 +3697,7 @@ export default function SommJrPage() {
                                     )}
                                   </div>
                                   <p className="text-slate-400 truncate">
-                                    現存 {formatQty(it.current_stock)} 支
+                                    現存 {formatBottleGlass(it.current_stock, getWineGpb(it))}
                                     {' · '}
                                     {it.missing_cost ? (
                                       <span className="text-amber-300">未填入貨價</span>
@@ -3369,6 +3733,19 @@ export default function SommJrPage() {
                 </div>
               );
             })()}
+
+                        {Number(report?.wastageSummary?.clearCountAll || 0) > 0 && (
+              <div
+                id="wastage-summary-bar"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-500/10 border border-rose-400/30 px-3 py-2 text-[10px] text-rose-200"
+              >
+                <span className="font-semibold">開瓶報損（已排除銷量／毛利）</span>
+                <span className="tabular-nums">
+                  近 30 日：{report.wastageSummary.clearCount30d} 次 · {Number(report.wastageSummary.bottles30d || 0).toFixed(2)} 支 · 成本 HK${Math.round(Number(report.wastageSummary.cost30d || 0)).toLocaleString()}
+                  <span className="text-rose-300/75">（累計 {report.wastageSummary.clearCountAll} 次 / HK${Math.round(Number(report.wastageSummary.costAll || 0)).toLocaleString()}）</span>
+                </span>
+              </div>
+            )}
 
             {Number(activeReport.summary.missingPriceSoldCount || 0) > 0 && (
               <div className="rounded-xl bg-amber-500/10 border border-amber-400/35 px-3 py-2 text-[11px] text-amber-200">
