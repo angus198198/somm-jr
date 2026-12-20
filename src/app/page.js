@@ -125,6 +125,9 @@ export default function SommJrPage() {
   const [showArchived, setShowArchived] = useState(false);
   const [archivedWines, setArchivedWines] = useState([]);
   const [suppliersList, setSuppliersList] = useState([]);
+  const [stockSearch, setStockSearch] = useState('');
+  const [stockCategory, setStockCategory] = useState('All');
+  const [stockLowOnly, setStockLowOnly] = useState(false);
   const [loadingArchived, setLoadingArchived] = useState(false);
   const activeReport = (() => {
     const allItems = Array.isArray(report?.items) ? report.items : [];
@@ -1686,7 +1689,59 @@ export default function SommJrPage() {
               </span>
                 </div>
 
-                {wines.length === 0 ? (
+                              {wines.length > 0 && (
+                <div className="px-3 py-2 bg-[#070D1E]/70 border-b border-[#1E3361] space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={stockSearch}
+                      onChange={(e) => setStockSearch(e.target.value)}
+                      placeholder="搜尋酒名 / 供應商 / 年份"
+                      className="flex-1 min-w-[160px] rounded-lg bg-[#0B1633] border border-[#253C73] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#D4AF37]"
+                    />
+                    <select
+                      value={stockCategory}
+                      onChange={(e) => setStockCategory(e.target.value)}
+                      className="rounded-lg bg-[#0B1633] border border-[#253C73] px-2 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="All">全部分類</option>
+                      <option value="Red">Red 紅酒</option>
+                      <option value="White">White 白酒</option>
+                      <option value="Sparkling">Sparkling 氣泡</option>
+                      <option value="Rosé">Rosé 粉紅</option>
+                      <option value="Sweet">Sweet 甜酒</option>
+                      <option value="Sake">Sake 清酒</option>
+                      <option value="Other">Other 其他</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setStockLowOnly((prev) => !prev)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition shrink-0 ${
+                        stockLowOnly
+                          ? 'bg-red-500/20 border-red-400/50 text-red-200'
+                          : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
+                      }`}
+                    >
+                      {stockLowOnly ? '✓ 只睇低庫存' : '只睇低庫存'}
+                    </button>
+                    {(stockSearch || stockCategory !== 'All' || stockLowOnly) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStockSearch('');
+                          setStockCategory('All');
+                          setStockLowOnly(false);
+                        }}
+                        className="px-2 py-1.5 text-[10px] text-[#F0D283] hover:underline shrink-0"
+                      >
+                        清除篩選
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {wines.length === 0 ? (
                   <p className="text-slate-400 text-center py-8">暫時未有酒款紀錄。</p>
                 ) : (
                   <div className="divide-y divide-[#1E3361]/80">
@@ -1725,7 +1780,31 @@ export default function SommJrPage() {
               );
             })()}
             
-                    {wines.map((w) => {
+                    {(() => {
+                      const kw = stockSearch.trim().toLowerCase();
+                      const filteredStockWines = wines.filter((w) => {
+                        if (stockLowOnly && Number(w.current_stock || 0) > Number(w.reorder_threshold || 0)) {
+                          return false;
+                        }
+                        if (stockCategory !== 'All' && String(w.category || 'Other') !== stockCategory) {
+                          return false;
+                        }
+                        if (kw) {
+                          const hay = `${w.wine_name || ''} ${w.supplier_name || ''} ${w.vintage || ''} ${w.notes || ''}`.toLowerCase();
+                          if (!hay.includes(kw)) return false;
+                        }
+                        return true;
+                      });
+
+                      if (filteredStockWines.length === 0) {
+                        return (
+                          <p className="text-slate-400 text-xs text-center py-6">
+                            沒有符合篩選條件嘅酒款。
+                          </p>
+                        );
+                      }
+
+                      return filteredStockWines.map((w) => {
                       const stockNum = Number(w.current_stock || 0);
                       const thresholdNum = Number(w.reorder_threshold ?? 0);
                       const isAlert = stockNum <= 0 || stockNum <= thresholdNum;
@@ -1951,7 +2030,8 @@ export default function SommJrPage() {
                     )}
                   </div>
                       );
-                    })}
+                    });
+                    })()}
                   </div>
                 )}
               </div>
