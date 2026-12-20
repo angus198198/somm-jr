@@ -1865,6 +1865,56 @@ export default function SommJrPage() {
                           </span>
                         </div>
 
+                                                {!live.meetsMoq && candidateWines.length > 0 && (() => {
+                          const velMap = report?.velocity30d || {};
+                          const smartPicks = [...candidateWines]
+                            .sort((a, b) => {
+                              const va = Number(velMap[String(a.id)] || 0);
+                              const vb = Number(velMap[String(b.id)] || 0);
+                              if (vb !== va) return vb - va;
+                              return Number(a.current_stock || 0) - Number(b.current_stock || 0);
+                            })
+                            .slice(0, 3);
+
+                          return (
+                            <div className="space-y-1.5 bg-amber-500/5 border border-amber-400/30 rounded-lg p-2">
+                              <p className="text-[10px] font-semibold text-amber-300">
+                                MOQ 智能湊單推薦（未達 {live.moqLabel}）：
+                              </p>
+                              {smartPicks.map((cw) => {
+                                const sold30 = Number(velMap[String(cw.id)] || 0);
+                                const curStock = Number(cw.current_stock || 0);
+                                return (
+                                  <div key={cw.id} className="flex items-center justify-between gap-2 text-[10px]">
+                                    <div className="min-w-0">
+                                      <p className="text-slate-100 truncate">{cw.wine_name}</p>
+                                      <p className="text-slate-400">
+                                        現存 {Number.isInteger(curStock) ? curStock : curStock.toFixed(1)} 支
+                                        {sold30 > 0 ? ` · 30日售 ${sold30} 支` : ''}
+                                      </p>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setRestockOverrides((prev) => ({
+                                          ...prev,
+                                          [d.supplier_name]: {
+                                            ...(prev[d.supplier_name] || {}),
+                                            [String(cw.id)]: Number(prev[d.supplier_name]?.[String(cw.id)] || 0) + 6,
+                                          },
+                                        }))
+                                      }
+                                      className="px-2 py-1 rounded bg-[#D4AF37]/15 border border-[#D4AF37]/45 text-[#F0D283] font-semibold shrink-0 hover:bg-[#D4AF37]/25"
+                                    >
+                                      + 加入 6 支
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          );
+                        })()}
+
                         <div className="space-y-1.5 bg-[#070D1E]/70 border border-[#1E3361] rounded-lg p-2">
                           <p className="text-[10px] font-semibold text-slate-400">調整落單支數：</p>
                           {live.items.map((it) => {
