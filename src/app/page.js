@@ -1194,8 +1194,6 @@ export default function SommJrPage() {
                       </div>
                     </div>
                   ))}
-                </div>
-              )}
               {editingSupplier && (
                 <div
                   className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
@@ -1282,9 +1280,7 @@ export default function SommJrPage() {
                   </div>
                 </div>
               )}
-            </div>
-          </div>
-        )}
+            </section>
         {activePanel === 'invoices' && (
           <div className="fixed inset-0 z-30 bg-[#070D1E] overflow-y-auto px-4 pt-5 pb-28">
             <div className="max-w-lg mx-auto space-y-3.5 text-xs">
