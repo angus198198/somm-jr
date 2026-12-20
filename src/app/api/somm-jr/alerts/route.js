@@ -44,7 +44,7 @@ export async function GET(request) {
          LEFT JOIN somm_jr.suppliers s ON s.id = w.supplier_id
          WHERE w.workspace_id = $1
            AND w.is_active = TRUE
-           AND w.current_stock <= w.reorder_threshold
+           AND (w.current_stock <= 0 OR w.current_stock <= COALESCE(w.reorder_threshold, 0))
          ORDER BY w.current_stock ASC, w.wine_name ASC`,
         [workspaceId]
       ),
