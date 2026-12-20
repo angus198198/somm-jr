@@ -343,7 +343,7 @@ export default function SommJrPage() {
   }
 
   async function handleQuickStep(wine, delta) {
-    if (!workspaceId || !wine?.id || savingWineId === wine.id) return;
+    if (!workspace?.id || !wine?.id || savingWineId === wine.id) return;
     const prevStock = Number(wine.current_stock || 0);
     if (delta < 0 && prevStock <= 0) return;
 
@@ -354,7 +354,7 @@ export default function SommJrPage() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            workspaceId,
+            workspaceId: workspace.id,
             wineId: wine.id,
             mode: 'deduct',
             bottlesSold: Math.abs(delta),
@@ -371,7 +371,7 @@ export default function SommJrPage() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             id: wine.id,
-            workspaceId,
+            workspaceId: workspace.id,
             current_stock: nextStock,
           }),
         });
@@ -379,7 +379,8 @@ export default function SommJrPage() {
         if (!res.ok) throw new Error(data.error || '增加庫存失敗');
         setStatusMessage(`已加回「${wine.wine_name}」${delta} 支（現有 ${nextStock} 支）`);
       }
-      await refreshWorkspaceData(workspaceId);
+      showSavedToast('已更新');
+      await refreshWorkspaceData(workspace.id);
     } catch (err) {
       setStatusMessage(err?.message || '快速微調失敗');
     } finally {
@@ -388,7 +389,7 @@ export default function SommJrPage() {
   }
 
   async function handleSaveStocktake(wine) {
-    if (!workspaceId || !wine?.id || savingWineId === wine.id) return;
+    if (!workspace?.id || !wine?.id || savingWineId === wine.id) return;
     const prevStock = Number(wine.current_stock || 0);
     const rawCount = stocktakeDrafts[wine.id] ?? String(prevStock);
     const actual = Math.max(0, Number(rawCount));
@@ -404,7 +405,7 @@ export default function SommJrPage() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            workspaceId,
+            workspaceId: workspace.id,
             wineId: wine.id,
             mode: 'stocktake',
             countedStock: actual,
@@ -419,7 +420,7 @@ export default function SommJrPage() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             id: wine.id,
-            workspaceId,
+            workspaceId: workspace.id,
             current_stock: actual,
           }),
         });
@@ -433,7 +434,8 @@ export default function SommJrPage() {
         delete next[wine.id];
         return next;
       });
-      await refreshWorkspaceData(workspaceId);
+      showSavedToast('已更新');
+      await refreshWorkspaceData(workspace.id);
     } catch (err) {
       setStatusMessage(err?.message || '盤點儲存失敗');
     } finally {
