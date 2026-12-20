@@ -1652,10 +1652,29 @@ export default function SommJrPage() {
                 const sold30d = Number(report?.velocity30d?.[String(w.id)] || 0);
                 const suggestedRed = sold30d > 0 ? Math.max(1, Math.ceil((sold30d / 30) * 14)) : null;
                       return (
-                        <div key={w.id} className="grid grid-cols-12 gap-2 items-center px-3 py-2.5 hover:bg-[#142347]/40 transition">
+                        <div key={w.id}>
+<div className="grid grid-cols-12 gap-2 items-center px-3 py-2.5 hover:bg-[#142347]/40 transition">
                           <div className="col-span-5 min-w-0">
                             <p className="font-semibold text-slate-100 truncate">{w.wine_name}</p>
                             <p className="text-[10px] text-slate-400 truncate">{w.supplier_name || '未指定供應商'}</p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingWine((prev) =>
+                            prev?.id === w.id
+                              ? null
+                              : {
+                                  id: w.id,
+                                  cost_price: w.cost_price != null ? String(w.cost_price) : '',
+                                  menu_price: w.menu_price != null ? String(w.menu_price) : '',
+                                  reorder_threshold: String(w.reorder_threshold ?? 0),
+                                }
+                          )
+                        }
+                        className="mt-1 mr-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-medium border border-[#253C73] bg-[#070D1E] text-slate-300 hover:border-[#D4AF37]/60 hover:text-[#F0D283]"
+                      >
+                        {editingWine?.id === w.id ? '收起編輯' : '編輯 / 下架'}
+                      </button>
                       {suggestedRed !== null && (
                         <button
                           type="button"
@@ -1731,6 +1750,73 @@ export default function SommJrPage() {
                       </button>
                     </div>
                         </div>
+                    {editingWine?.id === w.id && (
+                      <div className="px-3 pb-3 pt-1 bg-[#070D1E]/75 border-t border-[#1E3361]/60 space-y-2">
+                        <div className="grid grid-cols-3 gap-2">
+                          <div>
+                            <label className="block text-[9px] text-slate-400 mb-0.5">成本 (HK$)</label>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={editingWine.cost_price}
+                              onChange={(e) => setEditingWine((p) => ({ ...p, cost_price: e.target.value }))}
+                              className="w-full rounded-lg bg-[#0B1633] border border-[#253C73] px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[9px] text-slate-400 mb-0.5">售價 (HK$)</label>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={editingWine.menu_price}
+                              onChange={(e) => setEditingWine((p) => ({ ...p, menu_price: e.target.value }))}
+                              className="w-full rounded-lg bg-[#0B1633] border border-[#253C73] px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[9px] text-slate-400 mb-0.5">紅線 (支)</label>
+                            <input
+                              type="number"
+                              min="0"
+                              step="1"
+                              value={editingWine.reorder_threshold}
+                              onChange={(e) => setEditingWine((p) => ({ ...p, reorder_threshold: e.target.value }))}
+                              className="w-full rounded-lg bg-[#0B1633] border border-[#253C73] px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
+                            />
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={() => handleArchiveWine(w)}
+                            className="px-2 py-1 rounded-lg bg-red-500/10 border border-red-400/40 text-red-300 text-[10px] font-semibold hover:bg-red-500/20 disabled:opacity-50"
+                          >
+                            下架停售
+                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setEditingWine(null)}
+                              className="px-2 py-1 rounded-lg border border-[#253C73] text-slate-300 text-[10px] hover:bg-[#142347]"
+                            >
+                              取消
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSaving}
+                              onClick={() => handleSaveWineEdit(w)}
+                              className="px-2.5 py-1 rounded-lg bg-[#D4AF37]/20 border border-[#D4AF37]/50 text-[#F0D283] text-[10px] font-semibold hover:bg-[#D4AF37]/30 disabled:opacity-50"
+                            >
+                              {isSaving ? '儲存中...' : '儲存修改'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                       );
                     })}
                   </div>
