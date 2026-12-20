@@ -445,6 +445,10 @@ export default function SommJrPage() {
 
   async function handleSaveWineEdit(wine) {
     if (!workspace?.id || !editingWine || editingWine.id !== wine.id) return;
+    if (editingWine.supplier_id === '__new__' && !(editingWine.new_supplier_name || '').trim()) {
+      setStatusMessage('請輸入新供應商名稱');
+      return;
+    }
     setSavingWineId(wine.id);
     try {
       const nextCost = editingWine.cost_price === '' ? null : Math.max(0, Number(editingWine.cost_price));
@@ -460,7 +464,8 @@ export default function SommJrPage() {
           cost_price: Number.isNaN(nextCost) ? null : nextCost,
           menu_price: Number.isNaN(nextPrice) ? null : nextPrice,
           reorder_threshold: Number.isNaN(nextThreshold) ? null : nextThreshold,
-          supplier_id: editingWine.supplier_id ? editingWine.supplier_id : null,
+          supplier_id: editingWine.supplier_id && editingWine.supplier_id !== '__new__' ? editingWine.supplier_id : null,
+          new_supplier_name: editingWine.supplier_id === '__new__' ? (editingWine.new_supplier_name || '').trim() : null,
           vintage: editingWine.vintage !== undefined ? editingWine.vintage.trim() : null,
           notes: editingWine.notes !== undefined ? editingWine.notes.trim() : null,
         }),
@@ -1746,6 +1751,7 @@ export default function SommJrPage() {
                                   menu_price: w.menu_price != null ? String(w.menu_price) : '',
                                   reorder_threshold: String(w.reorder_threshold ?? 0),
                                   supplier_id: w.supplier_id ? String(w.supplier_id) : '',
+                                  new_supplier_name: '',
                                   vintage: w.vintage != null ? String(w.vintage) : '',
                                   notes: w.notes != null ? String(w.notes) : '',
                                 }
@@ -1876,12 +1882,22 @@ export default function SommJrPage() {
                               className="w-full rounded-lg bg-[#0B1633] border border-[#253C73] px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
                             >
                               <option value="">保持原供應商</option>
+                              <option value="__new__">+ 新增供應商...</option>
                               {suppliersList.map((s) => (
                                 <option key={s.id} value={String(s.id)}>
                                   {s.supplier_name}
                                 </option>
                               ))}
                             </select>
+                            {editingWine.supplier_id === '__new__' && (
+                              <input
+                                type="text"
+                                placeholder="輸入新供應商名稱（儲存後自動建立）"
+                                value={editingWine.new_supplier_name || ''}
+                                onChange={(e) => setEditingWine((p) => ({ ...p, new_supplier_name: e.target.value }))}
+                                className="mt-1.5 w-full rounded-lg bg-[#0B1633] border border-[#D4AF37]/60 px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
+                              />
+                            )}
                           </div>
                           <div>
                             <label className="block text-[9px] text-slate-400 mb-0.5">年份 (Vintage)</label>

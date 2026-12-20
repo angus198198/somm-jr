@@ -234,6 +234,28 @@ export async function PATCH(request) {
       return NextResponse.json({ error: '缺少 id 或 workspaceId' }, { status: 400 });
     }
 
+    let resolvedSupplierId = body.supplier_id ?? null;
+    const rawNewSupplierName = typeof body.new_supplier_name === 'string' ? body.new_supplier_name.trim() : '';
+    if (rawNewSupplierName) {
+      const existingSup = await queryNeon(
+        `SELECT id FROM somm_jr.suppliers
+         WHERE workspace_id = $1 AND LOWER(TRIM(supplier_name)) = LOWER(TRIM($2))
+         LIMIT 1`,
+        [workspaceId, rawNewSupplierName]
+      );
+      if (existingSup.rows.length > 0) {
+        resolvedSupplierId = existingSup.rows[0].id;
+      } else {
+        const createdSup = await queryNeon(
+          `INSERT INTO somm_jr.suppliers (workspace_id, supplier_name)
+           VALUES ($1, $2)
+           RETURNING id`,
+          [workspaceId, rawNewSupplierName]
+        );
+        resolvedSupplierId = createdSup.rows[0].id;
+      }
+    }
+
     await ensureNotesColumn();
     const res = await queryNeon(
       `UPDATE somm_jr.wines
@@ -262,7 +284,7 @@ export async function PATCH(request) {
         body.sale_status ?? null,
         body.cost_price ?? null,
         body.menu_price ?? null,
-        body.supplier_id ?? null,
+        resolvedSupplierId,
         body.moq ?? null,
         body.credit_terms ?? null,
         body.current_stock ?? null,
