@@ -1052,20 +1052,58 @@ export default function SommJrPage() {
             </button>
           </div>
           {activePanel === 'stock' && alerts.supplierDrafts.map((d) => (
-            <div key={d.supplier_name} className="rounded-xl bg-[#070D1E]/85 border border-red-500/30 p-2.5 text-[11px] space-y-1.5">
-              <pre className="whitespace-pre-wrap text-slate-200 font-sans">{d.whatsapp_draft}</pre>
+          <div key={d.supplier_name} className="rounded-xl bg-[#070D1E]/85 border border-red-500/30 p-3 text-[11px] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-bold text-slate-100 truncate">{d.supplier_name}</p>
+                <p className="text-[10px] text-slate-400">
+                  合計 {d.total_suggested_qty} 支 · M.O.Q {d.moq} · {d.credit_terms || '30 Days'}
+                </p>
+              </div>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 border ${
+                  d.meets_moq
+                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                    : 'bg-amber-500/15 border-amber-400/40 text-amber-300'
+                }`}
+              >
+                {d.meets_moq ? '已達 MOQ' : '未達 MOQ'}
+              </span>
+            </div>
+
+            <pre className="whitespace-pre-wrap text-slate-200 font-sans bg-[#0D1830]/70 border border-[#1E3361] rounded-lg p-2.5 leading-relaxed">
+              {d.whatsapp_draft}
+            </pre>
+
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
                   navigator.clipboard?.writeText(d.whatsapp_draft);
                   setStatusMessage(`已複製 ${d.supplier_name} 落貨草稿`);
                 }}
-                className="px-2.5 py-1 rounded-lg bg-[#D4AF37] text-[#070D1E] font-semibold"
+                className="px-2.5 py-1.5 rounded-lg bg-[#D4AF37] text-[#070D1E] font-semibold hover:bg-[#F0D283] transition"
               >
                 {t.copyDraft}
               </button>
+
+              {d.whatsapp_url ? (
+                <a
+                  href={d.whatsapp_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600/90 text-white font-semibold hover:bg-emerald-500 transition"
+                >
+                  開 WhatsApp 落貨 →
+                </a>
+              ) : (
+                <span className="text-[10px] text-slate-400">
+                  （未登記供應商 WhatsApp 號碼）
+                </span>
+              )}
             </div>
-          ))}
+          </div>
+        ))}
         </section>
 
         {activePanel === 'invoices' && (

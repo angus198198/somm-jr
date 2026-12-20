@@ -1,6 +1,12 @@
-
 import { NextResponse } from 'next/server';
 import { queryNeon } from '@/lib/neon';
+
+function buildWhatsAppUrl(phone, text) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (!digits) return null;
+  const normalized = digits.length === 8 ? `852${digits}` : digits;
+  return `https://wa.me/${normalized}?text=${encodeURIComponent(text)}`;
+}
 
 export async function GET(request) {
   try {
@@ -12,7 +18,11 @@ export async function GET(request) {
       return NextResponse.json({ error: '缺少 workspaceId' }, { status: 400 });
     }
 
-    const [alertsRes, dueInvoicesRes] = await Promise.all([
+    const [wsRes, alertsRes, dueInvoicesRes] = await Promise.all([
+      queryNeon(
+        `SELECT name FROM somm_jr.workspaces WHERE id = $1 LIMIT 1`,
+        [workspaceId]
+      ),
       queryNeon(
         `SELECT
            w.id AS wine_id,
@@ -56,6 +66,8 @@ export async function GET(request) {
       ),
     ]);
 
+    const restaurantName = wsRes.rows[0]?.name || 'Somm Jr.';
+
     const groupedMap = new Map();
     for (const row of alertsRes.rows) {
       const key = row.supplier_name;
@@ -63,7 +75,7 @@ export async function GET(request) {
         groupedMap.set(key, {
           supplier_name: row.supplier_name,
           contact_whatsapp: row.contact_whatsapp || null,
-          credit_terms: row.credit_terms,
+          credit_terms: row.credit_terms || '30 Days',
           moq: Number(row.moq || 6),
           items: [],
           total_suggested_qty: 0,
@@ -71,21 +83,43 @@ export async function GET(request) {
         });
       }
       const group = groupedMap.get(key);
-      const qty = Math.max(Number(row.suggested_order_qty || row.moq || 6), Number(row.moq || 6));
+      const rowMoq = Number(row.moq || 6);
+      const qty = Math.max(Number(row.suggested_order_qty || rowMoq), rowMoq);
+      group.moq = Math.max(group.moq, rowMoq);
       group.items.push({ ...row, order_qty: qty });
       group.total_suggested_qty += qty;
       group.meets_moq = group.total_suggested_qty >= group.moq;
     }
 
     const supplierDrafts = Array.from(groupedMap.values()).map((group) => {
-      const lines = group.items.map(
-        (it) => `- ${it.wine_name} (${it.vintage || 'NV'}) x ${it.order_qty} btl [Stock: ${it.current_stock}]`
-      );
+      const lines = group.items.map((it) => {
+        const stockNum = Number(it.current_stock || 0);
+        const stockLabel = Number.isInteger(stockNum) ? stockNum : stockNum.toFixed(1);
+        return `- ${it.wine_name} (${it.vintage || 'NV'}) x ${it.order_qty} btl [Stock: ${stockLabel}]`;
+      });
+
       const draft =
         lang === 'en'
-          ? `Hi ${group.supplier_name}, restock order (${group.credit_terms}, MOQ ${group.moq}):\n${lines.join('\n')}`
-          : `你好 ${group.supplier_name}，以下為補貨落貨單（數期：${group.credit_terms}，M.O.Q：${group.moq}）：\n${lines.join('\n')}`;
-      return { ...group, whatsapp_draft: draft };
+          ? [
+              `Hi ${group.supplier_name},`,
+              `Restock order from ${restaurantName} (${group.credit_terms}, MOQ ${group.moq}):`,
+              ...lines,
+              `Total: ${group.total_suggested_qty} btl${group.meets_moq ? '' : ' (Below MOQ - please confirm)'}`,
+              `Please confirm availability and delivery schedule. Thanks!`,
+            ].join('\n')
+          : [
+              `你好 ${group.supplier_name}，`,
+              `我哋係 ${restaurantName}，以下為補貨落貨單（數期：${group.credit_terms}，M.O.Q：${group.moq}）：`,
+              ...lines,
+              `合計：${group.total_suggested_qty} 支${group.meets_moq ? '' : '（未達 M.O.Q，請確認）'}`,
+              `麻煩確認存貨同送貨時間，唔該晒！`,
+            ].join('\n');
+
+      return {
+        ...group,
+        whatsapp_draft: draft,
+        whatsapp_url: buildWhatsAppUrl(group.contact_whatsapp, draft),
+      };
     });
 
     return NextResponse.json({
