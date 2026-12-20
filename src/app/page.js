@@ -114,7 +114,7 @@ export default function SommJrPage() {
   const [workspace, setWorkspace] = useState(null);
   const [wines, setWines] = useState([]);
   const [invoices, setInvoices] = useState([]);
-  const [report, setReport] = useState({ monthly: [],
+  const [report, setReport] = useState({ monthly: [], monthlyByWine: [],
     summary: { totalSoldBottles: 0, totalGrossProfit: 0, redAlertCount: 0 },
     items: [],
   });
@@ -362,6 +362,7 @@ export default function SommJrPage() {
           summary: d.summary || { totalSoldBottles: 0, totalGrossProfit: 0, redAlertCount: 0 },
           items: d.items || [],
           monthly: Array.isArray(d.monthly) ? d.monthly : [],
+          monthlyByWine: Array.isArray(d.monthlyByWine) ? d.monthlyByWine : [],
         });
       }
       if (alertsRes.ok) {

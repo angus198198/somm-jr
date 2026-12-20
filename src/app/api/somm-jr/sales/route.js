@@ -98,7 +98,33 @@ export async function GET(request) {
       monthly = [];
     }
 
-    return NextResponse.json({ summary, items, monthly });
+    let monthlyByWine = [];
+    try {
+      const byWineRes = await queryNeon(
+        `SELECT
+           TO_CHAR(DATE_TRUNC('month', sm.occurred_at), 'YYYY-MM') AS month,
+           sm.wine_id,
+           COALESCE(SUM(CASE WHEN sm.qty_delta < 0 THEN ABS(sm.qty_delta) ELSE 0 END), 0)::numeric AS sold_bottles,
+           COALESCE(SUM(CASE WHEN sm.qty_delta < 0 THEN ABS(sm.qty_delta) * (COALESCE(w.menu_price, sm.unit_price_snapshot, 0) - COALESCE(w.cost_price, sm.unit_cost_snapshot, 0)) ELSE 0 END), 0)::numeric AS total_gross_profit
+         FROM somm_jr.stock_movements sm
+         LEFT JOIN somm_jr.wines w ON w.id = sm.wine_id
+         WHERE sm.workspace_id = $1
+           AND sm.qty_delta < 0
+         GROUP BY DATE_TRUNC('month', sm.occurred_at), sm.wine_id`,
+        [workspaceId]
+      );
+      monthlyByWine = byWineRes.rows.map((r) => ({
+        month: r.month,
+        wine_id: r.wine_id,
+        sold_bottles: Number(r.sold_bottles || 0),
+        total_gross_profit: Number(r.total_gross_profit || 0),
+      }));
+    } catch (e) {
+      console.warn('monthlyByWine query skipped:', e?.message);
+      monthlyByWine = [];
+    }
+
+    return NextResponse.json({ summary, items, monthly, monthlyByWine });
   } catch (err) {
     console.error('GET /api/somm-jr/sales error:', err);
     return NextResponse.json({ error: '讀取利潤報表失敗' }, { status: 500 });
