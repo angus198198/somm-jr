@@ -1899,13 +1899,6 @@ export default function SommJrPage() {
                       >
                         {showArchived ? '收起已下架' : '已下架'}
                       </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowPitchModal(true)}
-                      className="px-2 py-1.5 rounded-lg text-[11px] font-bold border bg-[#D4AF37]/15 border-[#D4AF37]/50 text-[#F0D283] hover:bg-[#D4AF37]/25 transition shrink-0"
-                    >
-                      🍷 今日推銷卡
-                    </button>
                       {(stockSearch || stockCategory !== 'All' || stockLowOnly) && (
                         <button
                           type="button"
@@ -3100,13 +3093,6 @@ export default function SommJrPage() {
               >
                 匯出 CSV
               </button>
-              <button
-                type="button"
-                onClick={() => setShowPitchModal(true)}
-                className="px-2.5 py-1.5 rounded-lg bg-violet-500/20 border border-violet-400/50 text-[11px] font-bold text-violet-200 hover:bg-violet-500/30 transition shrink-0"
-              >
-                🍷 生成推銷卡
-              </button>
             </div>
 
             <div className="grid grid-cols-3 gap-2 text-center">
@@ -3532,7 +3518,7 @@ export default function SommJrPage() {
       />
 
       <nav className="fixed bottom-0 inset-x-0 z-40 bg-[#0A1329]/95 backdrop-blur-md border-t border-[#D4AF37]/25 shadow-[0_-8px_24px_rgba(0,0,0,0.45)] pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-        <div className="max-w-md mx-auto grid grid-cols-5 px-1 pt-1.5 text-[10px] text-center">
+        <div className="max-w-md mx-auto grid grid-cols-6 px-1 pt-1.5 text-[10px] text-center">
           <button
             type="button"
             onClick={() => setActivePanel('home')}
@@ -3614,6 +3600,22 @@ export default function SommJrPage() {
               <path d="M2 20h20" />
             </svg>
             <span className="leading-none">{t.navProfit}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowPitchModal(true)}
+            className={`relative flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 min-w-0 rounded-xl text-[10px] transition ${
+              showPitchModal ? 'text-[#F0D283] font-bold bg-[#D4AF37]/10' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="4" y="3" width="16" height="18" rx="2.5" />
+              <path d="M8 8h8" />
+              <path d="M8 12h5" />
+              <path d="M15.5 14.5l.75 1.65 1.65.75-1.65.75-.75 1.65-.75-1.65-1.65-.75 1.65-.75z" />
+            </svg>
+            <span className="truncate">{lang === 'en' ? 'Pitch' : '推銷卡'}</span>
           </button>
 
           <button
