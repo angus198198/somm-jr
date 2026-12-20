@@ -139,6 +139,7 @@ export default function SommJrPage() {
 
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [supplierName, setSupplierName] = useState('');
+  const [previewReceiptUrl, setPreviewReceiptUrl] = useState('');
   const [invoiceWineId, setInvoiceWineId] = useState('');
   const [invoiceBottles, setInvoiceBottles] = useState('6');
   const [invoiceCost, setInvoiceCost] = useState('');
@@ -1104,16 +1105,30 @@ export default function SommJrPage() {
                           </div>
                           <div className="col-span-2 text-right">
                             {inv.receipt_image_url ? (
-                              <a
-                                href={inv.receipt_image_url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-block px-2 py-1 rounded-md bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#F0D283] text-[10px] font-semibold hover:bg-[#D4AF37]/25"
+                              <button
+                                type="button"
+                                onClick={() => setPreviewReceiptUrl(inv.receipt_image_url)}
+                                title="預覽已上載發票"
+                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#F0D283] hover:bg-[#D4AF37]/25 transition"
                               >
-                                查看
-                              </a>
+                                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                  <polyline points="14 2 14 8 20 8" />
+                                  <circle cx="11.5" cy="14.5" r="2.2" />
+                                  <path d="M13.2 16.2 15 18" />
+                                </svg>
+                              </button>
                             ) : (
-                              <span className="text-[10px] text-slate-500">—</span>
+                              <span
+                                title="此發票未上載單據圖片"
+                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#070D1E] border border-[#1E3361] text-slate-600"
+                              >
+                                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                  <polyline points="14 2 14 8 20 8" />
+                                  <line x1="9" y1="15" x2="15" y2="15" />
+                                </svg>
+                              </span>
                             )}
                           </div>
                         </div>
@@ -1122,7 +1137,46 @@ export default function SommJrPage() {
                   </div>
                 )}
               </div>
-            </div>
+                          {previewReceiptUrl && (
+                <div
+                  className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+                  onClick={() => setPreviewReceiptUrl('')}
+                >
+                  <div
+                    className="w-full max-w-md rounded-2xl bg-[#0D1830] border border-[#D4AF37]/40 p-3 space-y-2.5"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-bold text-[#F0D283]">已上載單據預覽</p>
+                      <div className="flex items-center gap-2">
+                        <a
+                          href={previewReceiptUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[10px] text-slate-300 underline hover:text-[#F0D283]"
+                        >
+                          新分頁開啟
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewReceiptUrl('')}
+                          className="px-2 py-1 rounded-lg bg-[#142347] text-[10px] text-slate-200 hover:text-white"
+                        >
+                          關閉
+                        </button>
+                      </div>
+                    </div>
+                    <div className="max-h-[70vh] overflow-auto rounded-xl bg-[#070D1E] p-1">
+                      {previewReceiptUrl.toLowerCase().includes('.pdf') ? (
+                        <iframe src={previewReceiptUrl} className="w-full h-[65vh] rounded-lg" title="Invoice PDF" />
+                      ) : (
+                        <img src={previewReceiptUrl} alt="Uploaded invoice" className="w-full h-auto rounded-lg object-contain" />
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+</div>
           </div>
         )}
         {activePanel === 'report' && (
@@ -1402,93 +1456,7 @@ export default function SommJrPage() {
               activePanel === 'report' ? 'text-[#F0D283] font-bold bg-[#D4AF37]/10' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-        {activePanel === 'invoices' && (
-          <div className="fixed inset-0 z-30 bg-[#070D1E] overflow-y-auto px-4 pt-5 pb-28">
-            <div className="max-w-lg mx-auto space-y-3.5 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-bold text-base text-[#F0D283]">發票入貨紀錄</h2>
-                  <p className="text-[11px] text-slate-400">{workspace?.name || 'Somm Jr.'}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActivePanel('home')}
-                  className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-[#070D1E] font-bold text-[11px] hover:bg-[#F0D283] transition shrink-0"
-                >
-                  + 影新發票
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 text-center">
-                <div className="rounded-xl bg-[#0D1830] border border-[#1E3361] p-2.5">
-                  <p className="text-[10px] text-slate-400">已存發票</p>
-                  <p className="text-base font-bold text-slate-100 mt-0.5">{invoices.length}</p>
-                </div>
-                <div className="rounded-xl bg-[#0D1830] border border-[#D4AF37]/30 p-2.5">
-                  <p className="text-[10px] text-slate-400">總入貨支數</p>
-                  <p className="text-base font-bold text-[#F0D283] mt-0.5">
-                    {invoices.reduce((sum, inv) => sum + Number(inv.total_bottles || 0), 0).toLocaleString()}
-                  </p>
-                </div>
-              </div>
-
-              <div className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] overflow-hidden">
-                <div className="grid grid-cols-12 gap-2 px-3 py-2 bg-[#0A1328] border-b border-[#1E3361] text-[10px] font-semibold text-slate-400">
-                  <span className="col-span-5">供應商 / 發票號碼</span>
-                  <span className="col-span-3">日期</span>
-                  <span className="col-span-2 text-right">數量</span>
-                  <span className="col-span-2 text-right">單據</span>
-                </div>
-
-                {invoices.length === 0 ? (
-                  <p className="text-slate-400 text-center py-8">暫時未有發票紀錄，撳右上「+ 影新發票」開始入貨。</p>
-                ) : (
-                  <div className="divide-y divide-[#1E3361]/80">
-                    {invoices.map((inv) => {
-                      const invDate = inv.invoice_date ? String(inv.invoice_date).slice(0, 10) : '-';
-                      const dueDate = inv.due_date ? String(inv.due_date).slice(0, 10) : null;
-                      return (
-                        <div key={inv.id} className="grid grid-cols-12 gap-2 items-center px-3 py-2.5 hover:bg-[#142347]/40 transition">
-                          <div className="col-span-5 min-w-0">
-                            <p className="font-semibold text-slate-100 truncate">
-                              {inv.supplier_name || '未指定供應商'}
-                            </p>
-                            <p className="text-[10px] text-slate-400 truncate">
-                              {inv.invoice_number ? `#${inv.invoice_number}` : '無號碼'}
-                              {dueDate ? ` · 到期 ${dueDate.slice(5)}` : ''}
-                            </p>
-                          </div>
-                          <div className="col-span-3 text-[11px] text-slate-300 tabular-nums">
-                            {invDate}
-                          </div>
-                          <div className="col-span-2 text-right">
-                            <p className="text-[11px] font-bold text-[#F0D283]">{Number(inv.total_bottles || 0)} 支</p>
-                            <p className="text-[9px] text-slate-400">{Number(inv.item_count || 0)} 款</p>
-                          </div>
-                          <div className="col-span-2 text-right">
-                            {inv.receipt_image_url ? (
-                              <a
-                                href={inv.receipt_image_url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-block px-2 py-1 rounded-md bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#F0D283] text-[10px] font-semibold hover:bg-[#D4AF37]/25"
-                              >
-                                查看
-                              </a>
-                            ) : (
-                              <span className="text-[10px] text-slate-500">—</span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-            {activePanel === 'report' && (
+        {activePanel === 'report' && (
               <span className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-full bg-[#D4AF37]" />
             )}
             <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
