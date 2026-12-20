@@ -23,7 +23,13 @@ export async function GET(request) {
          i.confirmed_by_user,
          i.created_at,
          COUNT(ii.id)::int AS item_count,
-         COALESCE(SUM(ii.bottle_qty), 0) AS total_bottles
+         COALESCE(SUM(ii.bottle_qty), 0) AS total_bottles,
+         EXISTS (
+           SELECT 1
+           FROM somm_jr.stock_movements sm
+           WHERE sm.reference_id = i.id
+             AND sm.movement_type = 'invoice_in'
+         ) AS is_stocked
        FROM somm_jr.purchase_invoices i
        LEFT JOIN somm_jr.suppliers s ON s.id = i.supplier_id
        LEFT JOIN somm_jr.invoice_items ii ON ii.invoice_id = i.id
@@ -154,5 +160,110 @@ export async function POST(request) {
     return NextResponse.json({ error: '儲存發票入貨失敗' }, { status: 500 });
   } finally {
     client.release();
+  }
+}
+
+export async function PATCH(request) {
+  let client;
+  try {
+    const body = await request.json();
+    const { invoiceId, workspaceId } = body || {};
+
+    if (!invoiceId || !workspaceId) {
+      return NextResponse.json({ error: '缺少 invoiceId 或 workspaceId' }, { status: 400 });
+    }
+
+    client = await dbPool.connect();
+    await client.query('BEGIN');
+
+    const invRes = await client.query(
+      `SELECT id, workspace_id, supplier_id, invoice_number
+       FROM somm_jr.purchase_invoices
+       WHERE id = $1 AND workspace_id = $2
+       LIMIT 1`,
+      [invoiceId, workspaceId]
+    );
+
+    if (invRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ error: '找不到對應發票' }, { status: 404 });
+    }
+
+    const existingMove = await client.query(
+      `SELECT id
+       FROM somm_jr.stock_movements
+       WHERE workspace_id = $1
+         AND reference_id = $2
+         AND movement_type = 'invoice_in'
+       LIMIT 1`,
+      [workspaceId, invoiceId]
+    );
+
+    if (existingMove.rows.length > 0) {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ error: '此發票已入庫，無需重複轉入' }, { status: 409 });
+    }
+
+    const itemsRes = await client.query(
+      `SELECT wine_id, bottle_qty, unit_cost
+       FROM somm_jr.invoice_items
+       WHERE invoice_id = $1`,
+      [invoiceId]
+    );
+
+    if (itemsRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ error: '此發票未有任何酒款明細' }, { status: 400 });
+    }
+
+    const invoice = invRes.rows[0];
+    let updatedCount = 0;
+
+    for (const item of itemsRes.rows) {
+      const bottleQty = Number(item.bottle_qty || 0);
+      const unitCost = Number(item.unit_cost || 0);
+      if (!item.wine_id || bottleQty <= 0) continue;
+
+      await client.query(
+        `INSERT INTO somm_jr.stock_movements
+           (workspace_id, wine_id, movement_type, qty_delta, unit_cost_snapshot, reference_id, note)
+         VALUES ($1, $2, 'invoice_in', $3, $4, $5, $6)`,
+        [
+          workspaceId,
+          item.wine_id,
+          bottleQty,
+          unitCost,
+          invoice.id,
+          invoice.invoice_number ? `發票收貨入庫 #${invoice.invoice_number}` : '發票收貨入庫',
+        ]
+      );
+
+      await client.query(
+        `UPDATE somm_jr.wines
+         SET current_stock = current_stock + $1,
+             cost_price = CASE WHEN $2 > 0 THEN $2 ELSE cost_price END,
+             supplier_id = COALESCE($3, supplier_id)
+         WHERE id = $4 AND workspace_id = $5`,
+        [bottleQty, unitCost, invoice.supplier_id, item.wine_id, workspaceId]
+      );
+
+      updatedCount += 1;
+    }
+
+    await client.query(
+      `UPDATE somm_jr.purchase_invoices
+       SET confirmed_by_user = TRUE
+       WHERE id = $1 AND workspace_id = $2`,
+      [invoiceId, workspaceId]
+    );
+
+    await client.query('COMMIT');
+    return NextResponse.json({ ok: true, updatedCount });
+  } catch (err) {
+    if (client) await client.query('ROLLBACK').catch(() => {});
+    console.error('PATCH /api/somm-jr/invoices error:', err);
+    return NextResponse.json({ error: '發票轉入庫存失敗' }, { status: 500 });
+  } finally {
+    if (client) client.release();
   }
 }

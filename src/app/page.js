@@ -128,6 +128,7 @@ export default function SommJrPage() {
   const [stockSearch, setStockSearch] = useState('');
   const [stockCategory, setStockCategory] = useState('All');
   const [stockLowOnly, setStockLowOnly] = useState(false);
+  const [receivingInvoiceId, setReceivingInvoiceId] = useState(null);
   const [loadingArchived, setLoadingArchived] = useState(false);
   const activeReport = (() => {
     const allItems = Array.isArray(report?.items) ? report.items : [];
@@ -484,6 +485,31 @@ export default function SommJrPage() {
       setStatusMessage(err?.message || '更新酒款資料失敗');
     } finally {
       setSavingWineId(null);
+    }
+  }
+
+  async function handleReceiveInvoice(inv) {
+    if (!workspace?.id || !inv?.id) return;
+    setReceivingInvoiceId(inv.id);
+    try {
+      const res = await fetch('/api/somm-jr/invoices', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          invoiceId: inv.id,
+          workspaceId: workspace.id,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || '轉入庫存失敗');
+
+      setStatusMessage(`已將發票 ${inv.invoice_number ? `#${inv.invoice_number}` : ''} 共 ${data.updatedCount || 0} 款酒轉入庫存`);
+      showSavedToast('已轉入庫存');
+      await refreshWorkspaceData(workspace.id);
+    } catch (err) {
+      setStatusMessage(err?.message || '轉入庫存失敗');
+    } finally {
+      setReceivingInvoiceId(null);
     }
   }
 
