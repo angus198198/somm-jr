@@ -1653,22 +1653,54 @@ export default function SommJrPage() {
               </div>
 
               <div className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] overflow-hidden">
-                <div className="grid grid-cols-12 gap-2 px-3 py-2 bg-[#0A1328] border-b border-[#1E3361] text-[10px] font-semibold text-slate-400">
-                  <span className="col-span-5">酒款</span>
-                  <span className="col-span-2 text-right">現存</span>
-                  <span className="col-span-3 text-center">{stocktakeMode ? '實盤(支)' : '紅線(支)'}</span>
-                  <span className="col-span-2 text-right">
-                <button
-                  type="button"
-                  onClick={() => setStocktakeMode((v) => !v)}
-                  className={`px-1.5 py-0.5 rounded text-[9px] font-semibold border transition ${
-                    stocktakeMode
-                      ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
-                      : 'bg-[#070D1E] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/60'
-                  }`}
-                >
-                  {stocktakeMode ? '結束盤點' : '盤點模式'}
-                </button>
+                <div className="px-3 py-2.5 bg-[#070D1E]/80 border-b border-[#1E3361] space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
+                      <input
+                        type="text"
+                        value={stockSearch}
+                        onChange={(e) => setStockSearch(e.target.value)}
+                        placeholder="搜尋酒名 / 供應商 / 年份"
+                        className="flex-1 min-w-[140px] rounded-lg bg-[#0B1633] border border-[#253C73] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#D4AF37]"
+                      />
+                      <select
+                        value={stockCategory}
+                        onChange={(e) => setStockCategory(e.target.value)}
+                        className="rounded-lg bg-[#0B1633] border border-[#253C73] px-2 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
+                      >
+                        <option value="All">全部分類</option>
+                        <option value="Red">Red 紅酒</option>
+                        <option value="White">White 白酒</option>
+                        <option value="Sparkling">Sparkling 氣泡</option>
+                        <option value="Rosé">Rosé 粉紅</option>
+                        <option value="Sweet">Sweet 甜酒</option>
+                        <option value="Sake">Sake 清酒</option>
+                        <option value="Other">Other 其他</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => setStockLowOnly((prev) => !prev)}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition shrink-0 ${
+                          stockLowOnly
+                            ? 'bg-red-500/20 border-red-400/50 text-red-200'
+                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
+                        }`}
+                      >
+                        {stockLowOnly ? '✓ 只睇低庫存' : '只睇低庫存'}
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setStocktakeMode((v) => !v)}
+                        className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
+                          stocktakeMode
+                            ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/60'
+                        }`}
+                      >
+                        {stocktakeMode ? '結束盤點' : '盤點模式'}
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
@@ -1678,70 +1710,39 @@ export default function SommJrPage() {
                             return next;
                           });
                         }}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-semibold border transition ${
+                        className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
                           showArchived
                             ? 'bg-red-500/20 border-red-400/50 text-red-200'
-                            : 'bg-[#070D1E] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
+                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
                         }`}
                       >
                         {showArchived ? '收起已下架' : '已下架'}
                       </button>
-              </span>
-                </div>
-
-                              {wines.length > 0 && (
-                <div className="px-3 py-2 bg-[#070D1E]/70 border-b border-[#1E3361] space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="text"
-                      value={stockSearch}
-                      onChange={(e) => setStockSearch(e.target.value)}
-                      placeholder="搜尋酒名 / 供應商 / 年份"
-                      className="flex-1 min-w-[160px] rounded-lg bg-[#0B1633] border border-[#253C73] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#D4AF37]"
-                    />
-                    <select
-                      value={stockCategory}
-                      onChange={(e) => setStockCategory(e.target.value)}
-                      className="rounded-lg bg-[#0B1633] border border-[#253C73] px-2 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
-                    >
-                      <option value="All">全部分類</option>
-                      <option value="Red">Red 紅酒</option>
-                      <option value="White">White 白酒</option>
-                      <option value="Sparkling">Sparkling 氣泡</option>
-                      <option value="Rosé">Rosé 粉紅</option>
-                      <option value="Sweet">Sweet 甜酒</option>
-                      <option value="Sake">Sake 清酒</option>
-                      <option value="Other">Other 其他</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => setStockLowOnly((prev) => !prev)}
-                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition shrink-0 ${
-                        stockLowOnly
-                          ? 'bg-red-500/20 border-red-400/50 text-red-200'
-                          : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
-                      }`}
-                    >
-                      {stockLowOnly ? '✓ 只睇低庫存' : '只睇低庫存'}
-                    </button>
-                    {(stockSearch || stockCategory !== 'All' || stockLowOnly) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setStockSearch('');
-                          setStockCategory('All');
-                          setStockLowOnly(false);
-                        }}
-                        className="px-2 py-1.5 text-[10px] text-[#F0D283] hover:underline shrink-0"
-                      >
-                        清除篩選
-                      </button>
-                    )}
+                      {(stockSearch || stockCategory !== 'All' || stockLowOnly) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStockSearch('');
+                            setStockCategory('All');
+                            setStockLowOnly(false);
+                          }}
+                          className="px-1.5 py-1.5 text-[10px] text-[#F0D283] hover:underline shrink-0"
+                        >
+                          清除篩選
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
-              )}
 
-              {wines.length === 0 ? (
+                <div className="grid grid-cols-12 gap-2 px-3 py-2 bg-[#0A1328] border-b border-[#1E3361] text-[10px] font-semibold text-slate-400">
+                  <span className="col-span-5">酒款</span>
+                  <span className="col-span-2 text-right">現存</span>
+                  <span className="col-span-3 text-center">{stocktakeMode ? '實盤(支)' : '紅線(支)'}</span>
+                  <span className="col-span-2 text-right">操作</span>
+                </div>
+
+                {wines.length === 0 ? (
                   <p className="text-slate-400 text-center py-8">暫時未有酒款紀錄。</p>
                 ) : (
                   <div className="divide-y divide-[#1E3361]/80">
