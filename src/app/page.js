@@ -142,6 +142,40 @@ export default function SommJrPage() {
   const [previewReceiptUrl, setPreviewReceiptUrl] = useState('');
   const [thresholdDrafts, setThresholdDrafts] = useState({});
   const [savingWineId, setSavingWineId] = useState(null);
+  const [editingSupplier, setEditingSupplier] = useState(null);
+  const [savingSupplier, setSavingSupplier] = useState(false);
+
+  async function handleSaveSupplier() {
+    if (!workspace?.id || !editingSupplier) return;
+    setSavingSupplier(true);
+    try {
+      const res = await fetch('/api/somm-jr/suppliers', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: editingSupplier.supplier_id || null,
+          workspaceId: workspace.id,
+          supplier_name: editingSupplier.supplier_name,
+          contact_whatsapp: editingSupplier.contact_whatsapp,
+          default_credit_terms: editingSupplier.credit_terms,
+          moq_type: editingSupplier.moq_type,
+          moq_value: editingSupplier.moq_value,
+        }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setStatusMessage(errData.error || '更新供應商設定失敗');
+        return;
+      }
+      setStatusMessage(`已更新「${editingSupplier.supplier_name}」WhatsApp / MOQ 設定`);
+      setEditingSupplier(null);
+      await refreshWorkspaceData(workspace.id);
+    } catch {
+      setStatusMessage('網絡錯誤，更新供應商失敗');
+    } finally {
+      setSavingSupplier(false);
+    }
+  }
 
   async function handleSaveThreshold(wine) {
     if (!workspace?.id) return;
@@ -1088,7 +1122,7 @@ export default function SommJrPage() {
               <div className="min-w-0">
                 <p className="font-bold text-slate-100 truncate">{d.supplier_name}</p>
                 <p className="text-[10px] text-slate-400">
-                  合計 {d.total_suggested_qty} 支 · M.O.Q {d.moq} · {d.credit_terms || '30 Days'}
+                  合計 {d.total_suggested_qty} 支{d.estimated_total_amount > 0 ? ` (~HK$${Math.round(d.estimated_total_amount).toLocaleString()})` : ''} · M.O.Q {d.moq_label || d.moq} · {d.credit_terms || '30 Days'}
                 </p>
               </div>
               <span
@@ -1233,7 +1267,7 @@ export default function SommJrPage() {
                         <div className="min-w-0">
                           <p className="font-bold text-slate-100 truncate">{d.supplier_name}</p>
                           <p className="text-[10px] text-slate-400">
-                            合計 {d.total_suggested_qty} 支 · M.O.Q {d.moq} · {d.credit_terms || '30 Days'}
+                            合計 {d.total_suggested_qty} 支{d.estimated_total_amount > 0 ? ` (~HK$${Math.round(d.estimated_total_amount).toLocaleString()})` : ''} · M.O.Q {d.moq_label || d.moq} · {d.credit_terms || '30 Days'}
                           </p>
                         </div>
                         <span
@@ -1270,11 +1304,106 @@ export default function SommJrPage() {
                             開 WhatsApp 落貨 →
                           </a>
                         ) : (
-                          <span className="text-[10px] text-slate-400">（未登記供應商 WhatsApp 號碼）</span>
+                          <button
+                          type="button"
+                          onClick={() =>
+                            setEditingSupplier({
+                              supplier_id: d.supplier_id || null,
+                              supplier_name: d.supplier_name,
+                              contact_whatsapp: d.contact_whatsapp || '',
+                              credit_terms: d.credit_terms || '30 Days',
+                              moq_type: d.moq_type === 'amount' ? 'amount' : 'bottles',
+                              moq_value: String(d.moq_value ?? d.moq ?? 6),
+                            })
+                          }
+                          className="px-2.5 py-1.5 rounded-lg bg-[#142347] border border-[#2A4682] text-slate-200 font-semibold hover:text-white transition"
+                        >
+                          編輯供應商 / MOQ
+                        </button>
                         )}
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+              {editingSupplier && (
+                <div
+                  className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+                  onClick={() => setEditingSupplier(null)}
+                >
+                  <div
+                    className="w-full max-w-sm rounded-2xl bg-[#0D1830] border border-[#D4AF37]/40 p-4 space-y-3 text-xs"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center justify-between">
+                      <p className="font-bold text-sm text-[#F0D283]">編輯供應商設定</p>
+                      <button
+                        type="button"
+                        onClick={() => setEditingSupplier(null)}
+                        className="px-2 py-1 rounded-lg bg-[#142347] text-[10px] text-slate-300"
+                      >
+                        關閉
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-slate-300 font-semibold">{editingSupplier.supplier_name}</p>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] text-slate-400">WhatsApp 號碼（8 位自動加 852）</label>
+                      <input
+                        type="tel"
+                        placeholder="例：91234567"
+                        value={editingSupplier.contact_whatsapp}
+                        onChange={(e) => setEditingSupplier((p) => ({ ...p, contact_whatsapp: e.target.value }))}
+                        className="w-full rounded-lg bg-[#070D1E] border border-[#253C73] px-2.5 py-2 text-xs text-slate-100"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] text-slate-400">預設數期</label>
+                      <input
+                        type="text"
+                        placeholder="例：30 Days / COD"
+                        value={editingSupplier.credit_terms}
+                        onChange={(e) => setEditingSupplier((p) => ({ ...p, credit_terms: e.target.value }))}
+                        className="w-full rounded-lg bg-[#070D1E] border border-[#253C73] px-2.5 py-2 text-xs text-slate-100"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <label className="text-[10px] text-slate-400">MOQ 類型</label>
+                        <select
+                          value={editingSupplier.moq_type}
+                          onChange={(e) => setEditingSupplier((p) => ({ ...p, moq_type: e.target.value }))}
+                          className="w-full rounded-lg bg-[#070D1E] border border-[#253C73] px-2 py-2 text-xs text-slate-100"
+                        >
+                          <option value="bottles">按支數</option>
+                          <option value="amount">按金額 (HK$)</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] text-slate-400">
+                          {editingSupplier.moq_type === 'amount' ? 'MOQ 金額 (HK$)' : 'MOQ 支數'}
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={editingSupplier.moq_value}
+                          onChange={(e) => setEditingSupplier((p) => ({ ...p, moq_value: e.target.value }))}
+                          className="w-full rounded-lg bg-[#070D1E] border border-[#253C73] px-2.5 py-2 text-xs text-slate-100"
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={savingSupplier}
+                      onClick={handleSaveSupplier}
+                      className="w-full py-2 rounded-xl bg-[#D4AF37] text-[#070D1E] font-bold hover:bg-[#F0D283] disabled:opacity-50"
+                    >
+                      {savingSupplier ? '儲存中...' : '儲存供應商設定'}
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
