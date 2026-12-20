@@ -114,12 +114,16 @@ export default function SommJrPage() {
   const [workspace, setWorkspace] = useState(null);
   const [wines, setWines] = useState([]);
   const [invoices, setInvoices] = useState([]);
-  const [report, setReport] = useState({ monthly: [], monthlyByWine: [], velocity30d: {},
+  const [report, setReport] = useState({ monthly: [], monthlyByWine: [], velocity30d: {}, deadStock: null,
     summary: { totalSoldBottles: 0, totalGrossProfit: 0, redAlertCount: 0 },
     items: [],
   });
   const [selectedProfitMonth, setSelectedProfitMonth] = useState('all');
   const [stocktakeMode, setStocktakeMode] = useState(false);
+  const [deadStockDays, setDeadStockDays] = useState(30);
+  const [deadStockScope, setDeadStockScope] = useState('allZero');
+  const [showDeadStockDetail, setShowDeadStockDetail] = useState(true);
+  const [togglingPromoWineId, setTogglingPromoWineId] = useState(null);
   const [stocktakeDrafts, setStocktakeDrafts] = useState({});
   const [editingWine, setEditingWine] = useState(null);
   const [showArchived, setShowArchived] = useState(false);
@@ -623,6 +627,37 @@ export default function SommJrPage() {
     }
   }
 
+  async function handleTogglePromoStatus(item) {
+    if (!workspace?.id || !item?.wine_id) return;
+    const nextStatus = item.sale_status === 'Promo' ? 'Active' : 'Promo';
+    setTogglingPromoWineId(item.wine_id);
+    try {
+      const res = await fetch('/api/somm-jr/wines', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: item.wine_id,
+          workspaceId: workspace.id,
+          sale_status: nextStatus,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || '更新促銷狀態失敗');
+
+      setStatusMessage(
+        nextStatus === 'Promo'
+          ? `已將「${item.wine_name}」標記為 Promo（待促銷推銷）`
+          : `已將「${item.wine_name}」恢復為 Active`
+      );
+      showSavedToast(nextStatus === 'Promo' ? '已標記 Promo' : '已恢復 Active');
+      await refreshWorkspaceData(workspace.id);
+    } catch (err) {
+      setStatusMessage(err?.message || '更新促銷狀態失敗');
+    } finally {
+      setTogglingPromoWineId(null);
+    }
+  }
+
   async function handleArchiveWine(wine) {
     if (!workspace?.id || !wine?.id) return;
     if (typeof window !== 'undefined' && !window.confirm(`確定要將「${wine.wine_name}」下架停售嗎？（歷史利潤紀錄會保留）`)) {
@@ -733,6 +768,7 @@ export default function SommJrPage() {
           monthly: Array.isArray(d.monthly) ? d.monthly : [],
           monthlyByWine: Array.isArray(d.monthlyByWine) ? d.monthlyByWine : [],
           velocity30d: d.velocity30d && typeof d.velocity30d === 'object' ? d.velocity30d : {},
+          deadStock: d.deadStock && typeof d.deadStock === 'object' ? d.deadStock : null,
         });
       }
       if (alertsRes.ok) {
@@ -3071,6 +3107,266 @@ export default function SommJrPage() {
                 <p className="text-sm font-bold text-red-400 mt-0.5">{Number(activeReport.summary.redAlertCount || 0)}</p>
               </div>
             </div>
+
+                        {(() => {
+              const ds = report?.deadStock;
+              if (!ds || !Array.isArray(ds.items)) return null;
+
+              const formatQty = (v) => {
+                const n = Number(v || 0);
+                return Number.isInteger(n) ? String(n) : n.toFixed(1);
+              };
+
+              const soldInWindow = (it) =>
+                deadStockDays >= 90
+                  ? Number(it.sold_90d || 0)
+                  : deadStockDays >= 60
+                    ? Number(it.sold_60d || 0)
+                    : Number(it.sold_30d || 0);
+
+              const classifyItem = (it) => {
+                if (soldInWindow(it) > 0) return 'moving';
+                const dSale = it.days_since_sale;
+                const dRestock = it.days_since_restock;
+                const hasOldSale = dSale !== null && dSale !== undefined && Number(dSale) >= deadStockDays;
+                const hasOldRestockNoSale =
+                  (dSale === null || dSale === undefined) &&
+                  dRestock !== null &&
+                  dRestock !== undefined &&
+                  Number(dRestock) >= deadStockDays;
+                return hasOldSale || hasOldRestockNoSale ? 'stale' : 'watch';
+              };
+
+              const enriched = ds.items
+                .map((it) => ({ ...it, bucket: classifyItem(it) }))
+                .filter((it) => it.bucket !== 'moving');
+
+              const staleItems = enriched
+                .filter((it) => it.bucket === 'stale')
+                .sort((a, b) => Number(b.locked_value || 0) - Number(a.locked_value || 0));
+              const watchItems = enriched
+                .filter((it) => it.bucket === 'watch')
+                .sort((a, b) => Number(b.locked_value || 0) - Number(a.locked_value || 0));
+              const allZeroItems = [...staleItems, ...watchItems];
+
+              const staleValue = staleItems.reduce((sum, it) => sum + Number(it.locked_value || 0), 0);
+              const staleBottles = staleItems.reduce((sum, it) => sum + Number(it.current_stock || 0), 0);
+              const watchValue = watchItems.reduce((sum, it) => sum + Number(it.locked_value || 0), 0);
+              const watchBottles = watchItems.reduce((sum, it) => sum + Number(it.current_stock || 0), 0);
+              const totalInvCost = Number(ds.totalInventoryCost || 0);
+              const staleSharePct = totalInvCost > 0 ? (staleValue / totalInvCost) * 100 : 0;
+              const missingCostCount = allZeroItems.filter((it) => it.missing_cost).length;
+
+              const displayItems = deadStockScope === 'stale' ? staleItems : allZeroItems;
+              const hasStale = staleItems.length > 0;
+
+              return (
+                <div
+                  id="dead-stock-radar"
+                  className={`rounded-2xl border overflow-hidden ${
+                    hasStale
+                      ? 'bg-[#1B1320]/90 border-rose-400/35'
+                      : allZeroItems.length > 0
+                        ? 'bg-[#181726]/90 border-amber-400/30'
+                        : 'bg-emerald-500/5 border-emerald-400/25'
+                  }`}
+                >
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b ${
+                      hasStale
+                        ? 'bg-rose-500/10 border-rose-400/25'
+                        : allZeroItems.length > 0
+                          ? 'bg-amber-500/10 border-amber-400/20'
+                          : 'bg-emerald-500/10 border-emerald-400/20'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-bold ${
+                          hasStale
+                            ? 'bg-rose-500/20 border-rose-400/45 text-rose-200'
+                            : allZeroItems.length > 0
+                              ? 'bg-amber-500/20 border-amber-400/45 text-amber-200'
+                              : 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
+                        }`}
+                      >
+                        滯銷／死貨雷達
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-100">
+                        {hasStale
+                          ? `${staleItems.length} 款確認滯銷`
+                          : allZeroItems.length > 0
+                            ? `${watchItems.length} 款零銷量觀察中`
+                            : '全部庫存均有郁動'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      {[30, 60, 90].map((days) => (
+                        <button
+                          key={days}
+                          type="button"
+                          onClick={() => setDeadStockDays(days)}
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-semibold border transition ${
+                            deadStockDays === days
+                              ? 'bg-[#D4AF37]/25 border-[#D4AF37]/70 text-[#F0D283]'
+                              : 'bg-[#070D1E]/70 border-[#253C73] text-slate-300 hover:border-[#D4AF37]/40'
+                          }`}
+                        >
+                          {days}日
+                        </button>
+                      ))}
+                      {allZeroItems.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowDeadStockDetail((prev) => !prev)}
+                          className="ml-0.5 px-1.5 py-0.5 rounded text-[9px] font-semibold bg-[#070D1E]/70 border border-[#253C73] text-slate-300 hover:text-white"
+                        >
+                          {showDeadStockDetail ? '收起' : '展開'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5 p-2.5 text-center border-b border-white/5">
+                    <div className="rounded-lg bg-[#070D1E]/70 border border-rose-500/25 px-1.5 py-1.5">
+                      <p className="text-[9px] text-slate-400">確認死貨 ({deadStockDays}日)</p>
+                      <p className="text-xs font-bold text-rose-300 tabular-nums mt-0.5">
+                        HK${Math.round(staleValue).toLocaleString()}
+                      </p>
+                      <p className="text-[9px] text-slate-500 tabular-nums">
+                        {staleItems.length} 款 · {formatQty(staleBottles)} 支
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-[#070D1E]/70 border border-amber-500/25 px-1.5 py-1.5">
+                      <p className="text-[9px] text-slate-400">零銷量觀察中</p>
+                      <p className="text-xs font-bold text-amber-200 tabular-nums mt-0.5">
+                        HK${Math.round(watchValue).toLocaleString()}
+                      </p>
+                      <p className="text-[9px] text-slate-500 tabular-nums">
+                        {watchItems.length} 款 · {formatQty(watchBottles)} 支
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-[#070D1E]/70 border border-[#1E3361] px-1.5 py-1.5">
+                      <p className="text-[9px] text-slate-400">總庫存成本</p>
+                      <p className="text-xs font-bold text-slate-100 tabular-nums mt-0.5">
+                        HK${Math.round(totalInvCost).toLocaleString()}
+                      </p>
+                      <p className="text-[9px] text-slate-500 tabular-nums">
+                        死貨佔 {staleSharePct.toFixed(1)}%
+                      </p>
+                    </div>
+                  </div>
+
+                  {allZeroItems.length > 0 && showDeadStockDetail && (
+                    <div className="space-y-1.5 p-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[9px]">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setDeadStockScope('allZero')}
+                            className={`px-2 py-0.5 rounded border font-semibold transition ${
+                              deadStockScope === 'allZero'
+                                ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                                : 'bg-[#070D1E]/70 border-[#253C73] text-slate-400'
+                            }`}
+                          >
+                            全部零銷量 ({allZeroItems.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeadStockScope('stale')}
+                            className={`px-2 py-0.5 rounded border font-semibold transition ${
+                              deadStockScope === 'stale'
+                                ? 'bg-rose-500/20 border-rose-400/60 text-rose-200'
+                                : 'bg-[#070D1E]/70 border-[#253C73] text-slate-400'
+                            }`}
+                          >
+                            只睇確認滯銷 ({staleItems.length})
+                          </button>
+                        </div>
+                        {missingCostCount > 0 && (
+                          <span className="text-amber-300/90">
+                            {missingCostCount} 款未填成本價，未計入金額
+                          </span>
+                        )}
+                      </div>
+
+                      {displayItems.length === 0 ? (
+                        <p className="py-3 text-center text-[10px] text-slate-400">
+                          {deadStockDays} 日門檻下暫無確認滯銷酒款，其餘屬新入貨或待觀察。
+                        </p>
+                      ) : (
+                        <div className="max-h-64 overflow-y-auto divide-y divide-white/5 pr-1">
+                          {displayItems.map((it) => {
+                            const isPromo = it.sale_status === 'Promo';
+                            const isBusy = togglingPromoWineId === it.wine_id;
+                            const ageLabel =
+                              it.days_since_sale !== null && it.days_since_sale !== undefined
+                                ? `上次賣出 ${it.days_since_sale} 日前`
+                                : it.days_since_restock !== null && it.days_since_restock !== undefined
+                                  ? `入貨 ${it.days_since_restock} 日未動銷`
+                                  : '暫無動銷紀錄';
+
+                            return (
+                              <div key={it.wine_id} className="py-2 flex items-center justify-between gap-2 text-[10px]">
+                                <div className="min-w-0 space-y-0.5">
+                                  <div className="flex items-center gap-1 flex-wrap">
+                                    <span className="font-semibold text-slate-100 truncate">
+                                      {it.wine_name} {it.vintage ? `(${it.vintage})` : ''}
+                                    </span>
+                                    <span
+                                      className={`px-1 py-0.2 rounded border text-[9px] font-semibold shrink-0 ${
+                                        it.bucket === 'stale'
+                                          ? 'bg-rose-500/20 border-rose-400/45 text-rose-200'
+                                          : 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+                                      }`}
+                                    >
+                                      {it.bucket === 'stale' ? '確認滯銷' : '觀察中'}
+                                    </span>
+                                    {isPromo && (
+                                      <span className="px-1 py-0.2 rounded bg-[#D4AF37]/20 border border-[#D4AF37]/50 text-[9px] font-semibold text-[#F0D283] shrink-0">
+                                        Promo
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-slate-400 truncate">
+                                    現存 {formatQty(it.current_stock)} 支
+                                    {' · '}
+                                    {it.missing_cost ? (
+                                      <span className="text-amber-300">未填入貨價</span>
+                                    ) : (
+                                      <span className={it.bucket === 'stale' ? 'text-rose-300 font-semibold tabular-nums' : 'text-slate-200 font-semibold tabular-nums'}>
+                                        鎖死 HK${Math.round(Number(it.locked_value || 0)).toLocaleString()}
+                                      </span>
+                                    )}
+                                    {' · '}
+                                    {ageLabel}
+                                    {it.gp_percent !== null && it.gp_percent !== undefined ? ` · GP ${it.gp_percent}%` : ''}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleTogglePromoStatus(it)}
+                                  className={`shrink-0 px-2 py-1 rounded-lg border text-[10px] font-semibold transition disabled:opacity-50 ${
+                                    isPromo
+                                      ? 'bg-[#D4AF37]/25 border-[#D4AF37]/70 text-[#F0D283] hover:bg-[#D4AF37]/35'
+                                      : 'bg-[#070D1E] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/60 hover:text-[#F0D283]'
+                                  }`}
+                                >
+                                  {isBusy ? '處理中...' : isPromo ? '取消 Promo' : '標記 Promo'}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {Number(activeReport.summary.missingPriceSoldCount || 0) > 0 && (
               <div className="rounded-xl bg-amber-500/10 border border-amber-400/35 px-3 py-2 text-[11px] text-amber-200">
