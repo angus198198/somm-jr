@@ -1895,15 +1895,36 @@ export default function SommJrPage() {
                                     </div>
                                     <button
                                       type="button"
-                                      onClick={() =>
-                                        setRestockOverrides((prev) => ({
-                                          ...prev,
-                                          [d.supplier_name]: {
-                                            ...(prev[d.supplier_name] || {}),
-                                            [String(cw.id)]: Number(prev[d.supplier_name]?.[String(cw.id)] || 0) + 6,
-                                          },
-                                        }))
-                                      }
+                                      onClick={() => {
+                                        setExtraDraftWines((prev) => {
+                                          const current = prev[d.supplier_name] || [];
+                                          const exists = current.some((ex) => String(ex.wine_id) === String(cw.id));
+                                          if (exists) {
+                                            return {
+                                              ...prev,
+                                              [d.supplier_name]: current.map((ex) =>
+                                                String(ex.wine_id) === String(cw.id)
+                                                  ? { ...ex, order_qty: Number(ex.order_qty || 0) + 6 }
+                                                  : ex
+                                              ),
+                                            };
+                                          }
+                                          return {
+                                            ...prev,
+                                            [d.supplier_name]: [
+                                              ...current,
+                                              {
+                                                wine_id: cw.id,
+                                                wine_name: cw.wine_name,
+                                                vintage: cw.vintage,
+                                                current_stock: cw.current_stock,
+                                                unit_cost: Number(cw.cost_price || 0),
+                                                order_qty: 6,
+                                              },
+                                            ],
+                                          };
+                                        });
+                                      }}
                                       className="px-2 py-1 rounded bg-[#D4AF37]/15 border border-[#D4AF37]/45 text-[#F0D283] font-semibold shrink-0 hover:bg-[#D4AF37]/25"
                                     >
                                       + 加入 6 支
