@@ -124,7 +124,28 @@ export async function GET(request) {
       monthlyByWine = [];
     }
 
-    return NextResponse.json({ summary, items, monthly, monthlyByWine });
+    let velocity30d = {};
+    try {
+      const velRes = await queryNeon(
+        `SELECT
+           wine_id,
+           COALESCE(SUM(ABS(qty_delta)), 0)::numeric AS sold_30d
+         FROM somm_jr.stock_movements
+         WHERE workspace_id = $1
+           AND qty_delta < 0
+           AND occurred_at >= NOW() - INTERVAL '30 days'
+         GROUP BY wine_id`,
+        [workspaceId]
+      );
+      for (const r of velRes.rows) {
+        velocity30d[String(r.wine_id)] = Number(r.sold_30d || 0);
+      }
+    } catch (e) {
+      console.warn('velocity30d query skipped:', e?.message);
+      velocity30d = {};
+    }
+
+    return NextResponse.json({ summary, items, monthly, monthlyByWine, velocity30d });
   } catch (err) {
     console.error('GET /api/somm-jr/sales error:', err);
     return NextResponse.json({ error: '讀取利潤報表失敗' }, { status: 500 });
