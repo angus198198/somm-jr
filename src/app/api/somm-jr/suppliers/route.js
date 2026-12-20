@@ -59,9 +59,9 @@ export async function PATCH(request) {
         `UPDATE somm_jr.suppliers
          SET contact_whatsapp = $1,
              default_credit_terms = $2,
-             moq_type = $3,
-             moq_value = $4,
-             default_moq = CASE WHEN $3 = 'bottles' THEN $5 ELSE default_moq END
+             moq_type = $3::varchar(16),
+             moq_value = $4::numeric,
+             default_moq = CASE WHEN $3::varchar(16) = 'bottles' THEN $5::integer ELSE default_moq END
          WHERE id = $6 AND workspace_id = $7
          RETURNING id, supplier_name, contact_whatsapp, default_credit_terms, default_moq, moq_type, moq_value`,
         [cleanWhatsapp, cleanTerms, cleanType, cleanVal, bottleDefault, id, workspaceId]
@@ -70,7 +70,7 @@ export async function PATCH(request) {
       res = await queryNeon(
         `INSERT INTO somm_jr.suppliers
            (workspace_id, supplier_name, contact_whatsapp, default_credit_terms, default_moq, moq_type, moq_value)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         VALUES ($1, $2, $3, $4, $5::integer, $6::varchar(16), $7::numeric)
          ON CONFLICT (workspace_id, supplier_name) DO UPDATE SET
            contact_whatsapp = EXCLUDED.contact_whatsapp,
            default_credit_terms = EXCLUDED.default_credit_terms,
