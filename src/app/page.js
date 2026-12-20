@@ -1057,6 +1057,7 @@ export default function SommJrPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          receiptImageUrl: receiptUrl,
           workspaceId: workspace.id,
           invoiceNumber: invoiceNumber || null,
           supplierName: supplierName.trim() || null,
