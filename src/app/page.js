@@ -1289,7 +1289,12 @@ export default function SommJrPage() {
         countedGlasses: remGls,
       };
     } else if (saleUnit === 'glass') {
-      const glassQty = Math.max(1, Math.round(Number(saleQty || 1) || 1));
+      const rawGlass = Number(saleQty);
+      if (!Number.isFinite(rawGlass) || rawGlass < 1) {
+        setStatusMessage('請輸入至少 1 杯');
+        return;
+      }
+      const glassQty = Math.max(1, Math.round(rawGlass));
       payload = {
         workspaceId: workspace.id,
         wineId: saleWineId,
@@ -1298,8 +1303,12 @@ export default function SommJrPage() {
         glassesSold: glassQty,
       };
     } else {
-      const rawBtl = Number(saleQty || 0);
-      const btlQty = Math.max(0.01, Number.isFinite(rawBtl) && rawBtl > 0 ? Number(rawBtl.toFixed(2)) : 1);
+      const rawBtl = Number(saleQty);
+      if (!Number.isFinite(rawBtl) || rawBtl <= 0) {
+        setStatusMessage('請輸入大於 0 的扣減支數（例如 1、6 或 0.5）');
+        return;
+      }
+      const btlQty = Math.max(0.01, Number(rawBtl.toFixed(2)));
       payload = {
         workspaceId: workspace.id,
         wineId: saleWineId,
@@ -1700,7 +1709,7 @@ export default function SommJrPage() {
           </button>
         </form>
 
-        <form onSubmit={handleRecordSale} className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] p-3.5 space-y-2">
+        <form noValidate onSubmit={handleRecordSale} className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] p-3.5 space-y-2">
           <p className="text-xs font-bold text-slate-100">{t.salesTitle}</p>
             {(() => {
               const selWine = wines.find((w) => String(w.id) === String(saleWineId));
@@ -1833,7 +1842,7 @@ export default function SommJrPage() {
                           <input
                             type="number"
                             step={saleUnit === 'glass' ? '1' : '0.1'}
-                            min={saleUnit === 'glass' ? '1' : '0.01'}
+                            min={saleUnit === 'glass' ? '1' : '0'}
                             value={saleQty}
                             onChange={(e) => setSaleQty(e.target.value)}
                             className="w-full bg-transparent py-2 text-xs focus:outline-none"
