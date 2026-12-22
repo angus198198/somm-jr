@@ -1584,24 +1584,33 @@ export default function SommJrPage() {
           </div>
         )}
 
-        <label className="block cursor-pointer rounded-2xl bg-gradient-to-r from-[#132449]/95 to-[#1D3566]/95 border-2 border-[#D4AF37]/70 p-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-base font-bold text-[#F0D283]">{t.scanTitle}</p>
-              <p className="text-xs text-slate-300 mt-0.5">{t.scanDesc}</p>
-            </div>
-            <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-[#D4AF37] text-[#070D1E] shrink-0 whitespace-nowrap">
-              {lang === 'en' ? 'Photo / Upload' : '拍照或上傳'}
-            </span>
+        <div className="rounded-2xl bg-gradient-to-r from-[#132449]/95 to-[#1D3566]/95 border-2 border-[#D4AF37]/70 p-4 space-y-3">
+          <div>
+            <p className="text-base font-bold text-[#F0D283]">{t.scanTitle}</p>
+            <p className="text-xs text-slate-300 mt-0.5">{t.scanDesc}</p>
           </div>
-          <input
-            type="file"
-            accept="image/*,application/pdf"
-            capture="environment"
-            onChange={handleInvoiceFileChange}
-            className="hidden"
-          />
-        </label>
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="cursor-pointer flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#D4AF37] text-[#070D1E] text-xs font-bold hover:bg-[#F0D283] transition">
+              <span>{lang === 'en' ? 'Take Photo' : '拍照'}</span>
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handleInvoiceFileChange}
+                className="hidden"
+              />
+            </label>
+            <label className="cursor-pointer flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#070D1E]/90 border border-[#D4AF37]/60 text-[#F0D283] text-xs font-bold hover:bg-[#142347] transition">
+              <span>{lang === 'en' ? 'Upload File' : '上傳檔案'}</span>
+              <input
+                type="file"
+                accept="image/*,application/pdf"
+                onChange={handleInvoiceFileChange}
+                className="hidden"
+              />
+            </label>
+          </div>
+        </div>
 
         <form onSubmit={handleConfirmInvoice} className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] p-3.5 space-y-2">
           {ocrItems.length > 1 && (
