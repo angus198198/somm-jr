@@ -166,6 +166,7 @@ export default function SommJrPage() {
   const [editingWine, setEditingWine] = useState(null);
   const [showArchived, setShowArchived] = useState(false);
   const [showPitchModal, setShowPitchModal] = useState(false);
+  const [showManualModal, setShowManualModal] = useState(false);
   const [archivedWines, setArchivedWines] = useState([]);
   const [suppliersList, setSuppliersList] = useState([]);
   const [stockSearch, setStockSearch] = useState('');
@@ -1520,6 +1521,22 @@ export default function SommJrPage() {
             <h1 className="text-lg font-bold tracking-wide text-[#F0D283]">Somm Jr.</h1>
             <p className="text-[11px] text-slate-400">{t.subtitle}</p>
           </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowManualModal(true)}
+            title={lang === 'en' ? 'User Guide' : '使用手冊'}
+            aria-label={lang === 'en' ? 'User Guide' : '使用手冊'}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#0D1830] border border-[#D4AF37]/45 text-[11px] font-semibold text-[#F0D283] hover:bg-[#142347] hover:border-[#F0D283] transition"
+          >
+            <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+              <line x1="8" y1="7" x2="16" y2="7" />
+              <line x1="8" y1="11" x2="13" y2="11" />
+            </svg>
+            <span className="hidden sm:inline">{lang === 'en' ? 'Guide' : '手冊'}</span>
+          </button>
           <button
             type="button"
             onClick={() => setLang((prev) => (prev === 'zh' ? 'en' : 'zh'))}
@@ -1527,6 +1544,7 @@ export default function SommJrPage() {
           >
             {lang === 'zh' ? '繁 / EN' : 'EN / 繁'}
           </button>
+        </div>
         </div>
       </header>
 
@@ -2287,15 +2305,16 @@ export default function SommJrPage() {
               <div className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] overflow-hidden">
                 <div className="px-3 py-2.5 bg-[#070D1E]/80 border-b border-[#1E3361] space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
-                      <input
+                    <div id="stock-filter-toolbar" className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <input
                         type="text"
                         value={stockSearch}
                         onChange={(e) => setStockSearch(e.target.value)}
                         placeholder="搜尋酒名 / 供應商 / 年份"
                         className="flex-1 min-w-[140px] rounded-lg bg-[#0B1633] border border-[#253C73] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#D4AF37]"
                       />
-                      <select
+                    <select
                         value={stockCategory}
                         onChange={(e) => setStockCategory(e.target.value)}
                         className="rounded-lg bg-[#0B1633] border border-[#253C73] px-2 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
@@ -2309,10 +2328,47 @@ export default function SommJrPage() {
                         <option value="Sake">Sake 清酒</option>
                         <option value="Other">Other 其他</option>
                       </select>
-                      <button
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
                         type="button"
                         onClick={() => setStockLowOnly((prev) => !prev)}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition shrink-0 ${
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition w-full justify-center text-center ${
+                          stockLowOnly
+                            ? 'bg-red-500/20 border-red-400/50 text-red-200'
+                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
+                        }`}
+                      >
+                        {stockLowOnly ? '✓ 只睇低庫存' : '只睇低庫存'}
+                      </button>
+                    <button
+                        type="button"
+                        onClick={() => setStockLowOnly((prev) => !prev)}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition w-full justify-center text-center ${
+                          stockLowOnly
+                            ? 'bg-red-500/20 border-red-400/50 text-red-200'
+                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
+                        }`}
+                      >
+                        {stockLowOnly ? '✓ 只睇低庫存' : '只睇低庫存'}
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setStocktakeMode((v) => !v)}
+                        className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
+                          stocktakeMode
+                            ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/60'
+                        }`}
+                      >
+                        {stocktakeMode ? '結束盤點' : '盤點模式'}
+                      </button>
+                    <button
+                        type="button"
+                        onClick={() => setStockLowOnly((prev) => !prev)}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition w-full justify-center text-center ${
                           stockLowOnly
                             ? 'bg-red-500/20 border-red-400/50 text-red-200'
                             : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
@@ -2350,20 +2406,8 @@ export default function SommJrPage() {
                       >
                         {showArchived ? '收起已下架' : '已下架'}
                       </button>
-                      {(stockSearch || stockCategory !== 'All' || stockLowOnly) && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setStockSearch('');
-                            setStockCategory('All');
-                            setStockLowOnly(false);
-                          }}
-                          className="px-1.5 py-1.5 text-[10px] text-[#F0D283] hover:underline shrink-0"
-                        >
-                          清除篩選
-                        </button>
-                      )}
-                    </div>
+                  </div>
+                </div>
                   </div>
                 </div>
 
@@ -4173,6 +4217,38 @@ export default function SommJrPage() {
       </main>
 
       <GoldBottleLoader show={isGlobalBusy} message={globalBusyMessage} />
+
+      {showManualModal && (
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-5"
+          onClick={() => setShowManualModal(false)}
+        >
+          <div
+            className="relative w-full max-w-md max-h-[92vh] flex flex-col rounded-2xl bg-[#070D1E] border border-[#D4AF37]/55 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#D4AF37]/25 bg-[#0B152A]">
+              <p className="text-xs font-bold text-[#F0D283] tracking-wide">
+                {lang === 'en' ? 'Somm Jr. User Guide' : 'Somm Jr. 2.0 使用手冊'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowManualModal(false)}
+                className="px-2 py-0.5 rounded-lg bg-[#070D1E] border border-[#253C73] text-xs text-slate-300 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto bg-[#050A14] p-2">
+              <img
+                src="/manual.jpg"
+                alt="Somm Jr. 2.0 使用手冊"
+                className="w-full h-auto rounded-xl object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       <SommPitchCardModal
         open={showPitchModal}
