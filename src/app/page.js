@@ -1535,7 +1535,7 @@ export default function SommJrPage() {
               <line x1="8" y1="7" x2="16" y2="7" />
               <line x1="8" y1="11" x2="13" y2="11" />
             </svg>
-            <span className="hidden sm:inline">{lang === 'en' ? 'Guide' : '手冊'}</span>
+            <span>{lang === 'en' ? 'Guide' : '如何使用'}</span>
           </button>
           <button
             type="button"
@@ -2333,7 +2333,7 @@ export default function SommJrPage() {
                     <button
                         type="button"
                         onClick={() => setStockLowOnly((prev) => !prev)}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition w-full justify-center text-center ${
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition w-full justify-center text-center whitespace-nowrap ${
                           stockLowOnly
                             ? 'bg-red-500/20 border-red-400/50 text-red-200'
                             : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
@@ -2344,7 +2344,18 @@ export default function SommJrPage() {
                     <button
                         type="button"
                         onClick={() => setStockLowOnly((prev) => !prev)}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition w-full justify-center text-center ${
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition w-full justify-center text-center whitespace-nowrap ${
+                          stockLowOnly
+                            ? 'bg-red-500/20 border-red-400/50 text-red-200'
+                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
+                        }`}
+                      >
+                        {stockLowOnly ? '✓ 只睇低庫存' : '只睇低庫存'}
+                      </button>
+                    <button
+                        type="button"
+                        onClick={() => setStockLowOnly((prev) => !prev)}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition w-full justify-center text-center whitespace-nowrap ${
                           stockLowOnly
                             ? 'bg-red-500/20 border-red-400/50 text-red-200'
                             : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
@@ -2368,7 +2379,42 @@ export default function SommJrPage() {
                     <button
                         type="button"
                         onClick={() => setStockLowOnly((prev) => !prev)}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition w-full justify-center text-center ${
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition w-full justify-center text-center whitespace-nowrap ${
+                          stockLowOnly
+                            ? 'bg-red-500/20 border-red-400/50 text-red-200'
+                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
+                        }`}
+                      >
+                        {stockLowOnly ? '✓ 只睇低庫存' : '只睇低庫存'}
+                      </button>
+                    <button
+                        type="button"
+                        onClick={() => setStockLowOnly((prev) => !prev)}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition w-full justify-center text-center whitespace-nowrap ${
+                          stockLowOnly
+                            ? 'bg-red-500/20 border-red-400/50 text-red-200'
+                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
+                        }`}
+                      >
+                        {stockLowOnly ? '✓ 只睇低庫存' : '只睇低庫存'}
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setStocktakeMode((v) => !v)}
+                        className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
+                          stocktakeMode
+                            ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/60'
+                        }`}
+                      >
+                        {stocktakeMode ? '結束盤點' : '盤點模式'}
+                      </button>
+                    <button
+                        type="button"
+                        onClick={() => setStockLowOnly((prev) => !prev)}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition w-full justify-center text-center whitespace-nowrap ${
                           stockLowOnly
                             ? 'bg-red-500/20 border-red-400/50 text-red-200'
                             : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
