@@ -1591,6 +1591,10 @@ export default function SommJrPage() {
           </div>
           <div className="grid grid-cols-2 gap-2.5">
             <label className="cursor-pointer flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#D4AF37] text-[#070D1E] text-xs font-bold hover:bg-[#F0D283] transition">
+              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                <circle cx="12" cy="13" r="3" />
+              </svg>
               <span>{lang === 'en' ? 'Take Photo' : '拍照'}</span>
               <input
                 type="file"
@@ -1601,6 +1605,11 @@ export default function SommJrPage() {
               />
             </label>
             <label className="cursor-pointer flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#070D1E]/90 border border-[#D4AF37]/60 text-[#F0D283] text-xs font-bold hover:bg-[#142347] transition">
+              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
               <span>{lang === 'en' ? 'Upload File' : '上傳檔案'}</span>
               <input
                 type="file"
