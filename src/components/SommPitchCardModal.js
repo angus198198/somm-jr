@@ -103,41 +103,116 @@ function getScenarioTagEn(scenario) {
   return (SCENARIOS.find((s) => s.key === scenario) || SCENARIOS[0]).tagEn;
 }
 
-function buildFallbackPitch(item, lang) {
+function getDefaultOpening(scenario, lang) {
+  const map = {
+    dinner: {
+      zh: '把握前菜、主菜配酒機會，主動推介以下精選，為客人提升晚餐體驗！',
+      en: 'Spot pairing opportunities at starters & mains, and spotlight these picks tonight!',
+    },
+    lunch: {
+      zh: '午市節奏快，主打清爽易入口酒款，鼓勵客人輕鬆試杯配午市套餐！',
+      en: 'Lunch moves fast — spotlight crisp, easy-drinking pours for a relaxed glass with lunch!',
+    },
+    clearance: {
+      zh: '今日重點清貨目標！以下酒款性價比極高且存量有限，請主動優先推介！',
+      en: 'Priority stock-push shift! High-value bottles with limited stock — pitch these first!',
+    },
+    weekend: {
+      zh: '週末多人聚會與慶祝枱多，主動推開整支分享，把握升賣好時機！',
+      en: 'Weekend groups & celebrations — suggest full bottles to share and maximize table upsell!',
+    },
+  };
+  return (map[scenario] || map.dinner)[lang];
+}
+
+function getDefaultReminder(scenario, lang) {
+  const map = {
+    dinner: {
+      zh: '今晚出酒請即時於 Somm Jr. 扣數，紅酒留意醒酒時間，白酒保持冰凍！',
+      en: 'Deduct bottles promptly in Somm Jr. — mind decanting for reds & chill for whites.',
+    },
+    lunch: {
+      zh: '午市開瓶請記低開瓶時間與杯數，記得即時扣減 BTG 確保餘杯準確！',
+      en: 'Track opened bottles and deduct BTG glasses immediately to keep lunch counts accurate.',
+    },
+    clearance: {
+      zh: '推完即刻於 Somm Jr. 扣數，賣到剩最後 2 支請即刻通知店長／吧台！',
+      en: 'Deduct immediately after each sale and alert the manager when 2 bottles remain.',
+    },
+    weekend: {
+      zh: '週末繁忙記得隨時留意多人枱續酒機會，收檔前核對庫存！',
+      en: 'Watch group tables for second-bottle opportunities and verify stock before close.',
+    },
+  };
+  return (map[scenario] || map.dinner)[lang];
+}
+
+function buildFallbackPitch(item, lang, scenario = 'dinner') {
   const pairingObj = CATEGORY_PAIRING_FALLBACK[item.category] || CATEGORY_PAIRING_FALLBACK.Other;
   const noteClean = String(item.notes || '').trim();
   const isBtg = item.sale_status === 'BTG';
-  const isClearance = item.primaryTag === 'STALE' || item.primaryTag === 'PROMO';
+  const stockQty = Number(item.current_stock || 0);
+  const stockStr = fmtQty(stockQty);
 
   if (lang === 'en') {
-    const hook = noteClean
-      ? noteClean
-      : isBtg
-        ? 'Crisp, crowd-pleasing by-the-glass starter that pairs effortlessly across appetizers.'
-        : isClearance
-          ? 'Featured tonight — balanced structure, strong value, and limited bottles available.'
-          : 'Smooth food-friendly pour that upgrades the table experience with ease.';
-    const upsell = isBtg
-      ? 'When guests browse starters: "Would you like to open with a glass?"'
-      : Number(item.current_stock || 0) <= 6 && Number(item.current_stock || 0) > 0
-        ? `Only ${fmtQty(item.current_stock)} btl left — mention limited stock naturally.`
-        : 'Tables of 2–4: suggest sharing a full bottle with mains.';
-    return { hook, pairing: pairingObj.en, upsell_tip: upsell };
+    const byScenario = {
+      dinner: {
+        hook: noteClean || (isBtg
+          ? 'Refined by-the-glass opener that elevates starters before the main course arrives.'
+          : 'Balanced, food-driven pour built to complement tonight’s signature dinner plates.'),
+        upsell: isBtg
+          ? 'At menu drop: "Would you like to begin tonight with a chilled glass?"'
+          : 'For dinner tables of 2–4: suggest a full bottle to pair smoothly across courses.',
+      },
+      lunch: {
+        hook: noteClean || (isBtg
+          ? 'Light, crisp and easy-drinking — ideal for a refreshing midday glass.'
+          : 'Fresh, approachable style that keeps lunch effortless without feeling heavy.'),
+        upsell: 'For lunch sets: "Care to add a light glass to refresh the meal?"',
+      },
+      clearance: {
+        hook: noteClean || 'Manager’s value pick — limited stock remaining, strong flavor for the price.',
+        upsell: stockQty > 0 && stockQty <= 6
+          ? `Only ${stockStr} btl left — mention it’s the last few bottles available!`
+          : 'Highlight limited-time value: "Great pick if you want standout quality today."',
+      },
+      weekend: {
+        hook: noteClean || 'Crowd-pleasing celebration bottle — lively, expressive and made for sharing.',
+        upsell: 'For groups of 3+: "This shines best as a bottle to share with the table!"',
+      },
+    };
+    const picked = byScenario[scenario] || byScenario.dinner;
+    return { hook: picked.hook, pairing: pairingObj.en, upsell_tip: picked.upsell };
   }
 
-  const hook = noteClean
-    ? noteClean
-    : isBtg
-      ? '入口俐落易飲，最適合客人睇餐牌時先試一杯打開胃口。'
-      : isClearance
-        ? '今晚重點推介，果香平衡、性價比高而且存量有限，啱晒同枱分享。'
-        : '風格討好容易襯餸，適合推介畀想飲得好啲但未有心水嘅客人。';
-  const upsell = isBtg
-    ? '客人點前菜時主動問：「要唔要先試杯開胃？」'
-    : Number(item.current_stock || 0) <= 6 && Number(item.current_stock || 0) > 0
-      ? `只剩 ${fmtQty(item.current_stock)} 支，介紹時可順帶提「最後幾支」。`
-      : '兩至四人聚餐：可主動推介開一整支夾招牌主菜。';
-  return { hook, pairing: pairingObj.zh, upsell_tip: upsell };
+  const byScenarioZh = {
+    dinner: {
+      hook: noteClean || (isBtg
+        ? '入口細緻平衡，最適合晚餐前菜時先點一杯帶出成晚用餐氣氛。'
+        : '風味立體好襯餸，專為配搭今晚招牌主菜而揀嘅精選酒款。'),
+      upsell: isBtg
+        ? '客人睇餐牌時問：「今晚要唔要先飲杯開胃，再慢慢揀主菜？」'
+        : '兩至四人晚餐枱：主動推介開一整支由前菜飲到主菜。',
+    },
+    lunch: {
+      hook: noteClean || (isBtg
+        ? '清爽俐落、唔會太重身，午市歎一杯輕鬆解膩最啱數。'
+        : '果香輕盈順口，即使晏晝飲完返工都完全冇負擔。'),
+      upsell: '客人落完午市餐：「要不要順手加杯清爽酒配埋個午餐？」',
+    },
+    clearance: {
+      hook: noteClean || '店長重點推介！性價比極高而且存量有限，錯過今轉就冇。',
+      upsell: stockQty > 0 && stockQty <= 6
+        ? `全場只剩最後 ${stockStr} 支，介紹時順口提「飲完就斷貨」！`
+        : '主打限時抵飲：「今日想飲好啲又抵玩，開呢支一定冇揀錯。」',
+    },
+    weekend: {
+      hook: noteClean || '聚會氣氛擔當！果味討好易入口，成班朋友一齊乾杯最開心。',
+      upsell: '三人以上或慶祝枱：「weekend 聚會，開一整支同枱 share 最啱數！」',
+    },
+  };
+  const pickedZh = byScenarioZh[scenario] || byScenarioZh.dinner;
+  return { hook: pickedZh.hook, pairing: pairingObj.zh, upsell_tip: pickedZh.upsell };
 }
 
 function wrapCanvasText(ctx, text, maxWidth, maxLines = 2) {
@@ -588,16 +663,8 @@ export default function SommPitchCardModal({
 
   const restaurantName = workspace?.restaurant_name || 'Somm Jr.';
   const activeHeadline = aiBriefing?.headline || getDefaultHeadline(scenario, cardLang);
-  const activeOpening =
-    aiBriefing?.opening_line ||
-    (cardLang === 'en'
-      ? 'Spot pairing opportunities at starters & mains, and spotlight these picks tonight!'
-      : '把握前菜、主菜配酒機會，主動推介以下精選，為客人提升用餐體驗！');
-  const activeReminder =
-    aiBriefing?.team_reminder ||
-    (cardLang === 'en'
-      ? 'Deduct bottles promptly in Somm Jr. & mind service temps.'
-      : '今日出酒請即時於 Somm Jr. 扣數，注意開酒溫度與侍酒細節！');
+  const activeOpening = aiBriefing?.opening_line || getDefaultOpening(scenario, cardLang);
+  const activeReminder = aiBriefing?.team_reminder || getDefaultReminder(scenario, cardLang);
 
   const whatsappText = useMemo(() => {
     const displayDate = dateLabel ? `（${dateLabel}）` : '';
@@ -612,7 +679,7 @@ export default function SommPitchCardModal({
       : `${introPrefix}${activeOpening}`;
 
     const blocks = selectedWines.map((item, idx) => {
-      const pitch = aiPitchMap.get(item.wine_id) || buildFallbackPitch(item, cardLang);
+      const pitch = aiPitchMap.get(item.wine_id) || buildFallbackPitch(item, cardLang, scenario);
       const tagText = TAG_META[item.primaryTag]?.[cardLang] || '';
       const mlText = item.bottle_ml > 0 ? `${item.bottle_ml}ml · ` : '';
       const priceText =
@@ -889,7 +956,7 @@ export default function SommPitchCardModal({
 
       for (let i = 0; i < count; i++) {
         const item = selectedWines[i];
-        const pitch = aiPitchMap.get(item.wine_id) || buildFallbackPitch(item, cardLang);
+        const pitch = aiPitchMap.get(item.wine_id) || buildFallbackPitch(item, cardLang, scenario);
         const tagCfg = TAG_META[item.primaryTag] || TAG_META.STOCK;
         const tagText = tagCfg[cardLang] || tagCfg.zh;
 
@@ -1330,7 +1397,7 @@ export default function SommPitchCardModal({
             ) : (
               <div className="space-y-4 pt-2">
                 {selectedWines.map((item) => {
-                  const pitch = aiPitchMap.get(item.wine_id) || buildFallbackPitch(item, cardLang);
+                  const pitch = aiPitchMap.get(item.wine_id) || buildFallbackPitch(item, cardLang, scenario);
                   const meta = TAG_META[item.primaryTag] || TAG_META.STOCK;
                   const specs = [
                     item.bottle_ml > 0 ? `${item.bottle_ml}ml` : '',
