@@ -2305,153 +2305,68 @@ export default function SommJrPage() {
               <div className="rounded-2xl bg-[#0D1830]/95 border border-[#1E3361] overflow-hidden">
                 <div className="px-3 py-2.5 bg-[#070D1E]/80 border-b border-[#1E3361] space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div id="stock-filter-toolbar" className="space-y-2">
-                  <div className="flex items-center gap-2">
+                    <div id="stock-filter-toolbar" className="space-y-2 w-full">
+                  <div className="flex items-center gap-2 w-full">
                     <input
-                        type="text"
-                        value={stockSearch}
-                        onChange={(e) => setStockSearch(e.target.value)}
-                        placeholder="搜尋酒名 / 供應商 / 年份"
-                        className="flex-1 min-w-[140px] rounded-lg bg-[#0B1633] border border-[#253C73] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#D4AF37]"
-                      />
+                      type="text"
+                      value={stockSearch}
+                      onChange={(e) => setStockSearch(e.target.value)}
+                      placeholder="搜尋酒名 / 供應商 / 年份"
+                      className="flex-1 min-w-0 rounded-lg bg-[#070D1E] border border-[#253C73] px-2.5 py-1.5 text-[11px] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#D4AF37]"
+                    />
                     <select
-                        value={stockCategory}
-                        onChange={(e) => setStockCategory(e.target.value)}
-                        className="rounded-lg bg-[#0B1633] border border-[#253C73] px-2 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-[#D4AF37]"
-                      >
-                        <option value="All">全部分類</option>
-                        <option value="Red">Red 紅酒</option>
-                        <option value="White">White 白酒</option>
-                        <option value="Sparkling">Sparkling 氣泡</option>
-                        <option value="Rosé">Rosé 粉紅</option>
-                        <option value="Sweet">Sweet 甜酒</option>
-                        <option value="Sake">Sake 清酒</option>
-                        <option value="Other">Other 其他</option>
-                      </select>
+                      value={stockCategory}
+                      onChange={(e) => setStockCategory(e.target.value)}
+                      className="w-28 shrink-0 rounded-lg bg-[#070D1E] border border-[#253C73] px-2 py-1.5 text-[11px] text-slate-100 focus:outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="All">全部分類</option>
+                      <option value="Red">紅酒 Red</option>
+                      <option value="White">白酒 White</option>
+                      <option value="Sparkling">氣泡 Sparkling</option>
+                      <option value="Rosé">粉紅 Rosé</option>
+                      <option value="Sweet">甜酒 Sweet</option>
+                      <option value="Sake">清酒 Sake</option>
+                      <option value="Other">其他 Other</option>
+                    </select>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-3 gap-1.5 w-full">
                     <button
-                        type="button"
-                        onClick={() => setStockLowOnly((prev) => !prev)}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition w-full justify-center text-center whitespace-nowrap ${
-                          stockLowOnly
-                            ? 'bg-red-500/20 border-red-400/50 text-red-200'
-                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
-                        }`}
-                      >
-                        {stockLowOnly ? '✓ 只睇低庫存' : '只睇低庫存'}
-                      </button>
+                      type="button"
+                      onClick={() => setStockLowOnly((prev) => !prev)}
+                      className={`w-full py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition text-center whitespace-nowrap ${
+                        stockLowOnly
+                          ? 'bg-red-500/20 border-red-400/60 text-red-200'
+                          : 'bg-[#070D1E] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50'
+                      }`}
+                    >
+                      {stockLowOnly ? '✓ 只睇低庫存' : '只睇低庫存'}
+                    </button>
                     <button
-                        type="button"
-                        onClick={() => setStockLowOnly((prev) => !prev)}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition w-full justify-center text-center whitespace-nowrap ${
-                          stockLowOnly
-                            ? 'bg-red-500/20 border-red-400/50 text-red-200'
-                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
-                        }`}
-                      >
-                        {stockLowOnly ? '✓ 只睇低庫存' : '只睇低庫存'}
-                      </button>
+                      type="button"
+                      onClick={() => setStocktakeMode((prev) => !prev)}
+                      className={`w-full py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition text-center whitespace-nowrap ${
+                        stocktakeMode
+                          ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                          : 'bg-[#070D1E] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50'
+                      }`}
+                    >
+                      {stocktakeMode ? '結束盤點' : '盤點模式'}
+                    </button>
                     <button
-                        type="button"
-                        onClick={() => setStockLowOnly((prev) => !prev)}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition w-full justify-center text-center whitespace-nowrap ${
-                          stockLowOnly
-                            ? 'bg-red-500/20 border-red-400/50 text-red-200'
-                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
-                        }`}
-                      >
-                        {stockLowOnly ? '✓ 只睇低庫存' : '只睇低庫存'}
-                      </button>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setStocktakeMode((v) => !v)}
-                        className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
-                          stocktakeMode
-                            ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
-                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/60'
-                        }`}
-                      >
-                        {stocktakeMode ? '結束盤點' : '盤點模式'}
-                      </button>
-                    <button
-                        type="button"
-                        onClick={() => setStockLowOnly((prev) => !prev)}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition w-full justify-center text-center whitespace-nowrap ${
-                          stockLowOnly
-                            ? 'bg-red-500/20 border-red-400/50 text-red-200'
-                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
-                        }`}
-                      >
-                        {stockLowOnly ? '✓ 只睇低庫存' : '只睇低庫存'}
-                      </button>
-                    <button
-                        type="button"
-                        onClick={() => setStockLowOnly((prev) => !prev)}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition w-full justify-center text-center whitespace-nowrap ${
-                          stockLowOnly
-                            ? 'bg-red-500/20 border-red-400/50 text-red-200'
-                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
-                        }`}
-                      >
-                        {stockLowOnly ? '✓ 只睇低庫存' : '只睇低庫存'}
-                      </button>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setStocktakeMode((v) => !v)}
-                        className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
-                          stocktakeMode
-                            ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
-                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/60'
-                        }`}
-                      >
-                        {stocktakeMode ? '結束盤點' : '盤點模式'}
-                      </button>
-                    <button
-                        type="button"
-                        onClick={() => setStockLowOnly((prev) => !prev)}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition w-full justify-center text-center whitespace-nowrap ${
-                          stockLowOnly
-                            ? 'bg-red-500/20 border-red-400/50 text-red-200'
-                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
-                        }`}
-                      >
-                        {stockLowOnly ? '✓ 只睇低庫存' : '只睇低庫存'}
-                      </button>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setStocktakeMode((v) => !v)}
-                        className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
-                          stocktakeMode
-                            ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
-                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/60'
-                        }`}
-                      >
-                        {stocktakeMode ? '結束盤點' : '盤點模式'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowArchived((prev) => {
-                            const next = !prev;
-                            if (next) loadArchivedWines(workspace?.id);
-                            return next;
-                          });
-                        }}
-                        className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
-                          showArchived
-                            ? 'bg-red-500/20 border-red-400/50 text-red-200'
-                            : 'bg-[#0B1633] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50 hover:text-[#F0D283]'
-                        }`}
-                      >
-                        {showArchived ? '收起已下架' : '已下架'}
-                      </button>
+                      type="button"
+                      onClick={() => {
+                        const next = !showArchived;
+                        setShowArchived(next);
+                        if (next) loadArchivedWines(workspace?.id);
+                      }}
+                      className={`w-full py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition text-center whitespace-nowrap ${
+                        showArchived
+                          ? 'bg-[#D4AF37]/20 border-[#D4AF37]/60 text-[#F0D283]'
+                          : 'bg-[#070D1E] border-[#253C73] text-slate-300 hover:border-[#D4AF37]/50'
+                      }`}
+                    >
+                      {showArchived ? '收起已下架' : '已下架'}
+                    </button>
                   </div>
                 </div>
                   </div>
